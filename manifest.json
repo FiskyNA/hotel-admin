@@ -1,7 +1,7 @@
 {
-  "name": "Hotel Admin — Property Console",
-  "short_name": "Hotel Admin",
-  "description": "Front desk operations, room rack, bookings, and in-room guest portal.",
+  "name": "Hotel Classic — Rajgir",
+  "short_name": "Hotel Classic",
+  "description": "Front desk operations, room rack, bookings, and in-room guest portal for Hotel Classic, Rajgir.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f5f2eb",

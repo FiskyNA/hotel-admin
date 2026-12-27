@@ -1264,8 +1264,9 @@ function showGuestIdView(id) {
     sheet.innerHTML = `
         <div class="id-sheet-header">
             <div>
-                <div class="id-sheet-brand">Hotel Guest ID Record</div>
+                <div class="id-sheet-brand">Hotel Classic &middot; Rajgir, Bihar &mdash; Guest ID Record</div>
                 <h2>${escapeHtml(guest.name)}</h2>
+                <div class="id-sheet-address">Dharamshala Road, near Bus Stand, Nalanda 803116</div>
             </div>
             <div class="id-sheet-meta">
                 <div><strong>Phone:</strong> ${escapeHtml(guest.phone || '-')}</div>
@@ -1825,7 +1826,7 @@ function updateTopbar(session) {
         const displayLabel = isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + roomDigits));
         if (titleEl) titleEl.textContent = isAdmin ? 'Front Desk' : 'Guest Portal';
         if (currentEl) currentEl.textContent = isAdmin ? 'Dashboard' : 'My Room';
-        if (roleTagEl) roleTagEl.textContent = isAdmin ? 'Property Console' : 'Guest Portal';
+        if (roleTagEl) roleTagEl.textContent = isAdmin ? 'Rajgir · Front Desk' : 'Rajgir · Guest Portal';
         if (userEl) userEl.textContent = displayLabel;
         if (sideNameEl) sideNameEl.textContent = displayLabel;
         if (sideMetaEl) sideMetaEl.textContent = isAdmin ? 'Staff account' : 'In-room session';
@@ -2027,7 +2028,7 @@ function exportGuestsCsv() {
         g.notes || '',
         g.createdAt || ''
     ]);
-    downloadCsv('hotel-guests-' + getToday() + '.csv', headers, rows);
+    downloadCsv('hotel-classic-guests-' + getToday() + '.csv', headers, rows);
     showToast('Guests CSV exported');
 }
 
@@ -2057,7 +2058,7 @@ function exportBookingsCsv() {
             b.status || 'Confirmed'
         ];
     });
-    downloadCsv('hotel-bookings-' + getToday() + '.csv', headers, rows);
+    downloadCsv('hotel-classic-bookings-' + getToday() + '.csv', headers, rows);
     showToast('Bookings CSV exported');
 }
 

@@ -2824,6 +2824,12 @@ a:focus-visible {
     color: var(--ink);
 }
 
+.id-sheet-address {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--ink-muted);
+}
+
 .id-sheet-meta {
     font-size: 12.5px;
     line-height: 1.7;
