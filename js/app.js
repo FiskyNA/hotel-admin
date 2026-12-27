@@ -148,6 +148,8 @@ function startRequestsListener() {
 
 async function loadAllData() {
     await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests()]);
+    // Free storage: strip leftover photos from already-completed complaints.
+    try { await purgeResolvedComplaintImages(); } catch (e) { /* ignore */ }
 }
 
 function setupNavigation() {
@@ -1630,6 +1632,8 @@ function renderGuestRequests() {
     if (!container || !authSession) return;
     const mine = cachedRequests
         .filter(r => r.username === authSession.username || (guestBooking && r.bookingId === guestBooking.id))
+        // Completed complaints disappear (their photo has been deleted)
+        .filter(r => !(r.type === 'complaint' && r.status === 'done'))
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     if (mine.length === 0) {
         container.innerHTML = '<div class="empty-state">No requests yet.</div>';
@@ -1660,28 +1664,34 @@ async function loadRequests() {
 function renderAdminRequests() {
     const container = document.getElementById('requestsContainer');
     if (!container) return;
-    // Open requests (pending / confirmed) first, then done — newest first within each group.
+    // Completed complaints disappear (photo deleted to free storage);
+    // other requests stay listed. Open requests first, then done — newest first.
     const rank = { pending: 0, confirmed: 1, done: 2 };
-    const list = [...cachedRequests].sort((a, b) => {
-        const ra = rank[a.status] ?? 3;
-        const rb = rank[b.status] ?? 3;
-        if (ra !== rb) return ra - rb;
-        return new Date(b.createdAt) - new Date(a.createdAt);
-    });
+    const list = cachedRequests
+        .filter(r => !(r.type === 'complaint' && r.status === 'done'))
+        .sort((a, b) => {
+            const ra = rank[a.status] ?? 3;
+            const rb = rank[b.status] ?? 3;
+            if (ra !== rb) return ra - rb;
+            return new Date(b.createdAt) - new Date(a.createdAt);
+        });
     if (list.length === 0) {
         container.innerHTML = '<div class="empty-state">No requests yet.</div>';
         return;
     }
     container.innerHTML = list.map(r => {
         const isCheckout = r.type === 'checkout';
+        const isComplaint = r.type === 'complaint';
         const isDone = r.status === 'done';
         let actions = '';
         if (!isDone && !isCheckout) {
             if (r.status === 'pending') {
                 actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
             }
-            if (r.status === 'confirmed') {
-                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Mark Done</button>`;
+            // Complaints can be completed straight from pending or after Confirm.
+            // Service requests get Mark Done once confirmed.
+            if (isComplaint || r.status === 'confirmed') {
+                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">${isComplaint ? 'Confirm Done' : 'Mark Done'}</button>`;
             }
         }
         return `
@@ -1707,12 +1717,28 @@ async function confirmRequest(requestId) {
         await confirmCheckoutRequest(r);
     } else {
         await updateRequestStatus(requestId, 'confirmed');
-        showToast('Request confirmed');
+        showToast(r.type === 'complaint' ? 'Complaint acknowledged' : 'Request confirmed');
     }
     await loadRequests();
 }
 
 async function completeRequest(requestId) {
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (!r) return;
+    if (r.type === 'complaint') {
+        const ok = await showConfirmDialog('Confirm this complaint is done? Its photo will be deleted to save storage and the complaint will be removed from the list.');
+        if (!ok) return;
+        try {
+            await completeComplaintData(requestId);
+            showToast('Complaint completed — photo deleted');
+        } catch (err) {
+            console.error('Complaint completion error', err);
+            showToast('Could not complete complaint', 'error');
+            return;
+        }
+        await loadRequests();
+        return;
+    }
     await updateRequestStatus(requestId, 'done');
     showToast('Request completed');
     await loadRequests();

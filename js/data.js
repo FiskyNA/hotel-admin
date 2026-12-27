@@ -305,3 +305,30 @@ async function deleteRequestData(requestId) {
     await db.collection('requests').doc(requestId).delete();
     cachedRequests = cachedRequests.filter(r => r.id !== requestId);
 }
+
+// Mark a complaint as done AND delete its photo from the document to free
+// Firestore storage. The complaint is then hidden from the admin & guest lists.
+async function completeComplaintData(requestId) {
+    const resolvedAt = new Date().toISOString();
+    await db.collection('requests').doc(requestId).update({
+        status: 'done',
+        resolvedAt,
+        image: firebase.firestore.FieldValue.delete()
+    });
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (r) { r.status = 'done'; r.resolvedAt = resolvedAt; r.image = ''; }
+}
+
+// Safety sweep: any done complaint that still has a photo stored (e.g. from
+// before this cleanup existed) gets its photo removed on load.
+async function purgeResolvedComplaintImages() {
+    const stale = cachedRequests.filter(r => r.type === 'complaint' && r.status === 'done' && r.image);
+    for (const r of stale) {
+        try {
+            await db.collection('requests').doc(r.id).update({
+                image: firebase.firestore.FieldValue.delete()
+            });
+            r.image = '';
+        } catch (e) { /* ignore individual cleanup errors */ }
+    }
+}
