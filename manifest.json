@@ -1,0 +1,17 @@
+{
+  "name": "Hotel Admin — Property Console",
+  "short_name": "Hotel Admin",
+  "description": "Front desk operations, room rack, bookings, and in-room guest portal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f2eb",
+  "theme_color": "#1d332a",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

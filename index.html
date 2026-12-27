@@ -3,21 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f5f6f8">
-    <title>Hotel Admin — Operations &amp; Guest Portal</title>
+    <meta name="theme-color" content="#1d332a">
+    <title>Hotel Admin — Front Desk &amp; Guest Portal</title>
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 </head>
 <body>
     <!-- Login Screen (split-screen architectural layout) -->
     <div id="loginScreen" class="login-screen active">
         <div class="login-shell">
             <aside class="login-aside" aria-hidden="true">
-                <div class="login-aside-pattern"></div>
                 <div class="login-aside-top">
                     <div class="brand-mark brand-mark--light">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -28,25 +30,25 @@
                     </div>
                     <div class="login-aside-brand">
                         <span class="login-aside-name">Hotel Admin</span>
-                        <span class="login-aside-tag">Property Console</span>
+                        <span class="login-aside-tag">Front Desk Ledger</span>
                     </div>
                 </div>
                 <div class="login-aside-body">
-                    <h2 class="login-aside-heading">Calm, organized control for front desk and guest stays.</h2>
-                    <p class="login-aside-copy">Manage room inventory, guest records, live service requests, and in-room check-outs from one fast workspace.</p>
+                    <h2 class="login-aside-heading">Front desk, housekeeping, and guest stays in one quiet register.</h2>
+                    <p class="login-aside-copy">Sign in with your staff account to manage arrivals and rooms, or use your assigned room ID to send requests during your stay.</p>
                 </div>
                 <div class="login-aside-specs">
                     <div class="login-spec">
-                        <span class="login-spec-value">17 Rooms</span>
-                        <span class="login-spec-label">3 Floors</span>
+                        <span class="login-spec-value">101–108</span>
+                        <span class="login-spec-label">First Floor</span>
                     </div>
                     <div class="login-spec">
-                        <span class="login-spec-value">Real-time</span>
-                        <span class="login-spec-label">Request Desk</span>
+                        <span class="login-spec-value">201–206</span>
+                        <span class="login-spec-label">Second Floor</span>
                     </div>
                     <div class="login-spec">
-                        <span class="login-spec-value">AES-GCM</span>
-                        <span class="login-spec-label">ID Protection</span>
+                        <span class="login-spec-value">301–303</span>
+                        <span class="login-spec-label">Third Floor</span>
                     </div>
                 </div>
             </aside>
@@ -144,6 +146,10 @@
                 <button class="nav-item" data-page="devices" id="navDevices">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
                     <span>Devices</span>
+                </button>
+                <button class="nav-item" data-page="settings" id="navSettings">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    <span>Settings</span>
                 </button>
             </nav>
 
@@ -332,11 +338,15 @@
                 </div>
 
                 <section class="card card--flush">
-                    <div class="table-toolbar">
+                    <div class="table-toolbar table-toolbar--split">
                         <div class="search-field">
                             <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                             <input type="text" id="guestSearch" placeholder="Search by name, phone, or ID serial number..." oninput="filterGuests()">
                         </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="exportGuestsCsv()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Export CSV</span>
+                        </button>
                     </div>
                     <div class="table-wrapper">
                         <table class="table">
@@ -375,11 +385,15 @@
                 </div>
 
                 <section class="card card--flush">
-                    <div class="table-toolbar">
+                    <div class="table-toolbar table-toolbar--split">
                         <div class="search-field">
                             <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                             <input type="text" id="bookingSearch" placeholder="Search by guest name or room number..." oninput="filterBookings()">
                         </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="exportBookingsCsv()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Export CSV</span>
+                        </button>
                     </div>
                     <div class="table-wrapper">
                         <table class="table">
@@ -417,6 +431,58 @@
                 <section class="card card--flush">
                     <div id="devicesContainer" class="record-list"></div>
                 </section>
+            </div>
+
+            <!-- Settings Page (admin) -->
+            <div class="page" id="page-settings">
+                <div class="page-header">
+                    <div>
+                        <h1>Settings</h1>
+                        <p>Encryption key backup for multi-device staff access, CSV exports, and authentication status.</p>
+                    </div>
+                </div>
+
+                <div class="settings-grid">
+                    <section class="card settings-card">
+                        <h2 class="card-title">Encryption Key Backup</h2>
+                        <p class="card-hint">Guest phone numbers, emails, ID serial numbers, notes, Aadhaar photos, and signatures are AES-GCM encrypted with a key stored in this browser. Copy it once and import it on your other staff device(s) so records decrypt seamlessly everywhere.</p>
+
+                        <div class="key-backup-block">
+                            <div class="key-backup-head">
+                                <span class="key-backup-label">Export current device key</span>
+                                <div class="key-backup-actions">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="handleExportEncryptionKey()">Reveal &amp; Copy</button>
+                                </div>
+                            </div>
+                            <textarea id="exportKeyOutput" class="key-textarea" rows="3" readonly placeholder="Click Reveal &amp; Copy to show your backup key" style="display:none;"></textarea>
+                        </div>
+
+                        <div class="key-backup-block">
+                            <label class="key-backup-label" for="importKeyInput">Import backup key from another device</label>
+                            <textarea id="importKeyInput" class="key-textarea" rows="3" placeholder="Paste the base64 backup key (or raw JWK JSON) here..." autocomplete="off" spellcheck="false"></textarea>
+                            <div class="key-backup-actions">
+                                <button type="button" class="btn btn-primary btn-sm" onclick="handleImportEncryptionKey()">Import Key &amp; Reload Guests</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="settings-side-stack">
+                        <section class="card">
+                            <h2 class="card-title">Authentication Mode</h2>
+                            <p class="card-hint">Current sign-in backend configured in <code class="inline-code">js/firebase-config.js</code>.</p>
+                            <div id="authStatusDetails" class="auth-status-list"></div>
+                        </section>
+
+                        <section class="card">
+                            <h2 class="card-title">Data Exports</h2>
+                            <p class="card-hint">Download spreadsheet-safe CSV snapshots (formula-injection protected).</p>
+                            <div class="export-actions">
+                                <button type="button" class="btn btn-secondary" onclick="exportGuestsCsv()">Export Guests CSV</button>
+                                <button type="button" class="btn btn-secondary" onclick="exportBookingsCsv()">Export Bookings CSV</button>
+                            </div>
+                        </section>
+                    </div>
+                </div>
             </div>
 
             <!-- Requests Page (admin) -->
@@ -571,6 +637,7 @@
             </div>
             <form id="guestForm" onsubmit="saveGuest(event)">
                 <input type="hidden" id="guestId">
+                <div id="guestLockedNotice" class="inline-notice" style="display:none;"></div>
                 <div class="form-group">
                     <label for="guestName">Full Name</label>
                     <input type="text" id="guestName" required placeholder="Guest full name">
@@ -674,6 +741,7 @@
             </div>
             <form id="bookingForm" onsubmit="saveBooking(event)">
                 <input type="hidden" id="bookingId">
+                <div id="bookingConflictNotice" class="inline-error" role="alert" style="display:none;"></div>
                 <div class="form-group">
                     <label>Guest(s)</label>
                     <div class="booking-guest-filter">
@@ -748,6 +816,35 @@
                 <button class="modal-close" onclick="closeRoomModal()" aria-label="Close">&times;</button>
             </div>
             <div class="room-modal-info" id="roomModalInfo"></div>
+            <div class="room-details-wrap">
+                <button type="button" class="room-details-toggle" id="roomDetailsToggle" onclick="toggleRoomDetailsEditor()">Edit room type &amp; rate</button>
+                <div class="room-details-editor" id="roomDetailsEditor" style="display:none;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="roomEditType">Type</label>
+                            <select id="roomEditType">
+                                <option value="AC">AC</option>
+                                <option value="Non-AC">Non-AC</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="roomEditBedType">Bed Type</label>
+                            <select id="roomEditBedType">
+                                <option value="Single">Single</option>
+                                <option value="Double">Double</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="roomEditPrice">Price / Night (&#8377;)</label>
+                        <input type="number" id="roomEditPrice" min="0" step="1" placeholder="0">
+                    </div>
+                    <div class="room-details-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleRoomDetailsEditor(false)">Cancel</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="saveRoomDetailsBtn" onclick="handleSaveRoomDetails()">Save Details</button>
+                    </div>
+                </div>
+            </div>
             <div id="roomModalOccupied" style="display:none">
                 <div class="room-booking-info" id="roomBookingInfo"></div>
                 <div class="modal-footer">

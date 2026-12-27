@@ -1,6 +1,7 @@
 /* ============================================================================
    Hotel Admin - Security Suite
-   Firewall | DDoS protection | SSRF blocking | Encryption | Device sessions
+   Rate limiting | Safe URLs | AES-GCM field encryption | Device sessions
+   Optional Firebase Auth adapter (toggle AUTH_CONFIG.mode = 'firebase')
    ============================================================================ */
 
 const SECURITY_CONFIG = {
@@ -9,16 +10,16 @@ const SECURITY_CONFIG = {
   LOCKOUT_MS: 30 * 60 * 1000,              // lockout after max attempts
   SESSION_TTL_MS: 24 * 60 * 60 * 1000,     // session lives 24 hours
   ENCRYPTION_ALG: 'AES-GCM',
-  KEY_LENGTH: 256
+  KEY_LENGTH: 256,
+  UNDECRYPTABLE_LABEL: '[Encrypted on another device]'
 };
 
-// In-memory rate-limit store (resets on reload).
-// key -> { count, windowStart, blockedUntil }
 const rateLimitStore = new Map();
+const RL_PREFIX = 'hotel_rl_';
 
 const Security = (function() {
-  let masterKey = null;      // CryptoKey (AES-GCM)
-  let currentSession = null; // { sessionId, deviceId, username, role, loginAt, ... }
+  let masterKey = null;
+  let currentSession = null;
 
   // ---------- byte <-> base64 helpers ----------
   function ab2b64(buf) {
@@ -34,26 +35,46 @@ const Security = (function() {
     return buf;
   }
 
-  // ---------- DDoS / rate limiting (firewall) ----------
-  // Pure check: does NOT consume an attempt. Only recordFailure() increments,
-  // so each failed login counts exactly once and MAX_LOGIN_ATTEMPTS wrong
-  // attempts are allowed before the account is locked for LOCKOUT_MS.
+  // ---------- Rate limiting (in-memory + localStorage persistence) ----------
+  function readRlEntry(key) {
+    let entry = rateLimitStore.get(key) || null;
+    try {
+      const raw = localStorage.getItem(RL_PREFIX + key);
+      if (raw) {
+        const stored = JSON.parse(raw);
+        if (!entry || (stored.count || 0) >= (entry.count || 0) || (stored.blockedUntil || 0) > (entry.blockedUntil || 0)) {
+          entry = stored;
+          rateLimitStore.set(key, entry);
+        }
+      }
+    } catch (e) { /* storage unavailable */ }
+    return entry;
+  }
+
+  function writeRlEntry(key, entry) {
+    if (!entry) {
+      rateLimitStore.delete(key);
+      try { localStorage.removeItem(RL_PREFIX + key); } catch (e) { }
+      return;
+    }
+    rateLimitStore.set(key, entry);
+    try { localStorage.setItem(RL_PREFIX + key, JSON.stringify(entry)); } catch (e) { }
+  }
+
   function checkRateLimit(key) {
     const now = Date.now();
-    const entry = rateLimitStore.get(key);
+    const entry = readRlEntry(key);
     if (!entry) return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS };
-    // rotate window
-    if (now - entry.windowStart > SECURITY_CONFIG.RATE_LIMIT_WINDOW_MS) {
-      rateLimitStore.delete(key);
+    if (now - entry.windowStart > SECURITY_CONFIG.RATE_LIMIT_WINDOW_MS && (!entry.blockedUntil || now >= entry.blockedUntil)) {
+      writeRlEntry(key, null);
       return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS };
     }
-    // active lockout?
     if (entry.blockedUntil && now < entry.blockedUntil) {
       return { allowed: false, remaining: 0, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
     }
     if (entry.count >= SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS) {
       entry.blockedUntil = now + SECURITY_CONFIG.LOCKOUT_MS;
-      rateLimitStore.set(key, entry);
+      writeRlEntry(key, entry);
       return { allowed: false, remaining: 0, retryAfter: Math.ceil(SECURITY_CONFIG.LOCKOUT_MS / 1000) };
     }
     return { allowed: true, remaining: Math.max(0, SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS - entry.count) };
@@ -61,7 +82,7 @@ const Security = (function() {
 
   function recordFailure(key) {
     const now = Date.now();
-    let entry = rateLimitStore.get(key);
+    let entry = readRlEntry(key);
     if (!entry || now - entry.windowStart > SECURITY_CONFIG.RATE_LIMIT_WINDOW_MS) {
       entry = { count: 0, windowStart: now, blockedUntil: 0 };
     }
@@ -69,24 +90,23 @@ const Security = (function() {
     if (entry.count >= SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS) {
       entry.blockedUntil = now + SECURITY_CONFIG.LOCKOUT_MS;
     }
-    rateLimitStore.set(key, entry);
+    writeRlEntry(key, entry);
   }
 
   function clearRateLimit(key) {
-    rateLimitStore.delete(key);
+    writeRlEntry(key, null);
   }
 
-  // ---------- SSRF protection ----------
-  // Blocks private/reserved IP ranges and non-http(s) schemes.
+  // ---------- SSRF / Safe URL protection ----------
   const PRIVATE_IP_PATTERNS = [
-    /^127\./, /^::1$/, /^::ffff:127\./,           // loopback
-    /^10\./,                                       // 10/8
-    /^172\.(1[6-9]|2[0-9]|3[01])\./,               // 172.16/12
-    /^192\.168\./,                                 // 192.168/16
-    /^169\.254\./,                                 // link-local
-    /^fc00:/, /^fd00:/,                            // IPv6 unique-local
-    /^fe80:/,                                      // IPv6 link-local
-    /^0\.0\.0\.0/, /^::$/                          // unspecified
+    /^127\./, /^::1$/, /^::ffff:127\./,
+    /^10\./,
+    /^172\.(1[6-9]|2[0-9]|3[01])\./,
+    /^192\.168\./,
+    /^169\.254\./,
+    /^fc00:/, /^fd00:/,
+    /^fe80:/,
+    /^0\.0\.0\.0/, /^::$/
   ];
 
   function isSafeUrl(url) {
@@ -96,11 +116,9 @@ const Security = (function() {
       const protocol = parsed.protocol.toLowerCase();
       if (protocol !== 'http:' && protocol !== 'https:') return false;
       const host = parsed.hostname.toLowerCase();
-      // block IP-literal hosts that are private/reserved
       if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^\[/.test(host)) {
         for (const re of PRIVATE_IP_PATTERNS) if (re.test(host)) return false;
       }
-      // block local hostnames
       if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
       return true;
     } catch (e) {
@@ -108,15 +126,30 @@ const Security = (function() {
     }
   }
 
-  /**
-   * Sanitize any user-supplied URL before it is used in a link/fetch/redirect.
-   * Returns null if unsafe.
-   */
   function safeUrlOrNull(url) {
     return isSafeUrl(url) ? url.trim() : null;
   }
 
+  // Allow only safe image sources (data:image/* or safe http/https URLs).
+  function safeImageSrc(src) {
+    if (!src || typeof src !== 'string') return '';
+    const s = src.trim();
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(s)) return s;
+    return isSafeUrl(s) ? s : '';
+  }
+
   // ---------- Encryption (AES-GCM via Web Crypto) ----------
+  function isEncryptedPayload(val) {
+    if (!val || typeof val !== 'string') return false;
+    if (val[0] !== '{') return false;
+    try {
+      const p = JSON.parse(val);
+      return Boolean(p && typeof p.iv === 'string' && typeof p.ct === 'string');
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function ensureKey() {
     if (masterKey) return masterKey;
     const stored = localStorage.getItem('hotel_enc_key');
@@ -141,8 +174,35 @@ const Security = (function() {
     return masterKey;
   }
 
+  async function exportEncryptionKey() {
+    await ensureKey();
+    const raw = localStorage.getItem('hotel_enc_key');
+    if (!raw) throw new Error('No encryption key available');
+    return btoa(raw);
+  }
+
+  async function importEncryptionKey(encoded) {
+    const trimmed = String(encoded || '').trim();
+    if (!trimmed) throw new Error('Paste a valid backup key first.');
+    let jsonStr = trimmed;
+    if (!trimmed.startsWith('{')) {
+      try { jsonStr = atob(trimmed); } catch (e) { throw new Error('Invalid key format.'); }
+    }
+    const jwk = JSON.parse(jsonStr);
+    if (!jwk || jwk.kty !== 'oct' || !jwk.k) throw new Error('Not a valid AES-GCM key.');
+    const imported = await crypto.subtle.importKey(
+      'jwk', jwk, { name: 'AES-GCM', length: SECURITY_CONFIG.KEY_LENGTH },
+      true, ['encrypt', 'decrypt']
+    );
+    masterKey = imported;
+    localStorage.setItem('hotel_enc_key', JSON.stringify(jwk));
+    return true;
+  }
+
   async function encryptText(plaintext) {
     if (plaintext === null || plaintext === undefined || plaintext === '') return plaintext;
+    // Never double-encrypt an undecryptable placeholder or existing ciphertext.
+    if (plaintext === SECURITY_CONFIG.UNDECRYPTABLE_LABEL || isEncryptedPayload(plaintext)) return plaintext;
     const key = await ensureKey();
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const enc = new TextEncoder();
@@ -158,10 +218,10 @@ const Security = (function() {
     try {
       parsed = typeof encrypted === 'string' ? JSON.parse(encrypted) : encrypted;
     } catch (e) {
-      return encrypted; // not an encrypted payload -> treat as legacy plaintext
+      return encrypted; // legacy plaintext
     }
     if (!parsed || typeof parsed.iv !== 'string' || typeof parsed.ct !== 'string') {
-      return encrypted; // not encrypted format
+      return encrypted;
     }
     const key = await ensureKey();
     try {
@@ -170,14 +230,24 @@ const Security = (function() {
       );
       return new TextDecoder().decode(dec);
     } catch (e) {
-      return encrypted; // decryption failed -> return as-is
+      // Never dump raw ciphertext JSON into the UI.
+      return SECURITY_CONFIG.UNDECRYPTABLE_LABEL;
     }
   }
+
+  const IMAGE_SENSITIVE_FIELDS = new Set(['aadharFront', 'aadharBack', 'signature']);
 
   async function encryptFields(obj, fields) {
     if (!obj || typeof obj !== 'object') return obj;
     const out = { ...obj };
     for (const f of fields) {
+      const lockedFlag = f + 'Locked';
+      const isLockedEmpty = Boolean(out[lockedFlag]) && (out[f] === undefined || out[f] === null || out[f] === '');
+      delete out[lockedFlag];
+      if (isLockedEmpty || out[f] === SECURITY_CONFIG.UNDECRYPTABLE_LABEL) {
+        delete out[f];
+        continue;
+      }
       if (out[f] !== undefined && out[f] !== null && out[f] !== '') {
         out[f] = await encryptText(out[f]);
       }
@@ -190,20 +260,44 @@ const Security = (function() {
     const out = { ...obj };
     for (const f of fields) {
       if (out[f] !== undefined && out[f] !== null && out[f] !== '') {
-        out[f] = await decryptText(out[f]);
+        const res = await decryptText(out[f]);
+        if (IMAGE_SENSITIVE_FIELDS.has(f) && res === SECURITY_CONFIG.UNDECRYPTABLE_LABEL) {
+          out[f] = '';
+          out[f + 'Locked'] = true;
+        } else {
+          out[f] = res;
+        }
       }
     }
     return out;
   }
 
-  // Sensitive guest PII fields that must be encrypted at rest.
   const SENSITIVE_FIELDS = ['phone', 'email', 'serialNo', 'notes', 'aadharFront', 'aadharBack', 'signature'];
+
+  // ---------- Optional Firebase Auth adapter ----------
+  function isFirebaseAuthMode() {
+    return typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.mode === 'firebase' && Boolean(fbAuth);
+  }
+
+  function usernameToEmail(username) {
+    const domain = (typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.emailDomain) || 'hotel-admin.local';
+    return String(username || '').trim().toLowerCase().replace(/\s+/g, '') + '@' + domain;
+  }
+
+  async function signInFirebase(username, password) {
+    if (!fbAuth) throw new Error('Firebase Auth SDK not loaded.');
+    const email = usernameToEmail(username);
+    const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+    const adminName = (typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.adminUsername) || 'admin';
+    const role = username === adminName ? 'admin' : 'guest';
+    return { user: cred.user, role, displayName: role === 'admin' ? 'Hotel Administrator' : ('Room ' + username.replace(/^room/i, '')) };
+  }
 
   // ---------- Session / device tracking ----------
   function getDeviceId() {
     let id = localStorage.getItem('hotel_device_id');
     if (!id) {
-      const rnd = (typeof crypto.randomUUID === 'function')
+      const rnd = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
         ? crypto.randomUUID()
         : Date.now().toString(36) + Math.random().toString(36).slice(2, 14);
       id = 'dev_' + rnd;
@@ -212,7 +306,7 @@ const Security = (function() {
     return id;
   }
 
-  async function createSession(username, role) {
+  async function createSession(username, role, authUid) {
     const deviceId = getDeviceId();
     const sessionId = 'sess_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
     const loginAt = new Date().toISOString();
@@ -223,12 +317,12 @@ const Security = (function() {
       role,
       loginAt,
       userAgent: navigator.userAgent,
-      platform: navigator.platform,
+      platform: navigator.platform || 'Unknown',
       active: true
     };
+    if (authUid) session.authUid = authUid;
     currentSession = session;
     sessionStorage.setItem('hotel_session', JSON.stringify(session));
-    // persist device session to Firestore
     try {
       await db.collection('deviceSessions').doc(sessionId).set(session);
       await deactivateSiblingSessions(deviceId, username, sessionId);
@@ -246,13 +340,37 @@ const Security = (function() {
         .where('active', '==', true)
         .get();
       const batch = db.batch();
+      let dirty = false;
       snap.forEach(doc => {
         if (doc.id !== excludeId) {
           batch.update(doc.ref, { active: false, loggedOutAt: new Date().toISOString() });
+          dirty = true;
         }
       });
-      await batch.commit();
+      if (dirty) await batch.commit();
     } catch (e) { /* ignore */ }
+  }
+
+  function waitForFirebaseAuthReady(timeoutMs = 2000) {
+    if (!isFirebaseAuthMode()) return Promise.resolve(null);
+    if (fbAuth.currentUser) return Promise.resolve(fbAuth.currentUser);
+    return new Promise(resolve => {
+      let settled = false;
+      const done = (user) => {
+        if (settled) return;
+        settled = true;
+        try { unsub(); } catch (e) { }
+        resolve(user || null);
+      };
+      const timer = setTimeout(() => done(fbAuth.currentUser), timeoutMs);
+      const unsub = fbAuth.onAuthStateChanged(user => {
+        clearTimeout(timer);
+        done(user);
+      }, () => {
+        clearTimeout(timer);
+        done(null);
+      });
+    });
   }
 
   async function loadSession() {
@@ -261,10 +379,27 @@ const Security = (function() {
     try {
       const s = JSON.parse(raw);
       const now = Date.now();
-      if (new Date(s.loginAt).getTime() + SECURITY_CONFIG.SESSION_TTL_MS < now) {
-        logout();
+      if (!s || !s.sessionId || !s.loginAt || new Date(s.loginAt).getTime() + SECURITY_CONFIG.SESSION_TTL_MS < now) {
+        logout('Your session expired. Please sign in again.');
         return null;
       }
+      if (isFirebaseAuthMode()) {
+        const fbUser = await waitForFirebaseAuthReady();
+        if (!fbUser || (s.authUid && fbUser.uid !== s.authUid)) {
+          logout('Your session expired. Please sign in again.');
+          return null;
+        }
+      }
+      // Verify session has not been revoked remotely (allow offline continuity).
+      try {
+        const doc = await db.collection('deviceSessions').doc(s.sessionId).get();
+        if (doc.exists && doc.data().active === false) {
+          logout(s.role === 'guest'
+            ? 'Your stay has ended. Thank you for staying with us!'
+            : 'This device session was revoked. Please sign in again.');
+          return null;
+        }
+      } catch (e) { /* offline or rules pending; proceed safely */ }
       currentSession = s;
       return s;
     } catch (e) {
@@ -280,7 +415,13 @@ const Security = (function() {
         .get();
       return snap.docs.map(d => d.data());
     } catch (e) {
-      return [];
+      // Fallback if Firestore composite index hasn't been created yet.
+      try {
+        const snap = await db.collection('deviceSessions').where('username', '==', username).get();
+        return snap.docs.map(d => d.data()).sort((a, b) => new Date(b.loginAt) - new Date(a.loginAt));
+      } catch (err) {
+        return [];
+      }
     }
   }
 
@@ -291,14 +432,14 @@ const Security = (function() {
         revokedAt: new Date().toISOString()
       });
       if (currentSession && currentSession.sessionId === sessionId) {
-        logout();
+        logout('This device session was revoked.');
       }
     } catch (e) {
       console.warn('Security: revoke failed', e);
+      throw e;
     }
   }
 
-  // Revoke every active session for a username (e.g. after room checkout).
   async function revokeSessionsForUser(username, reason) {
     if (!username) return;
     try {
@@ -307,14 +448,16 @@ const Security = (function() {
         .where('active', '==', true)
         .get();
       const batch = db.batch();
+      let dirty = false;
       snap.forEach(doc => {
         batch.update(doc.ref, {
           active: false,
           revokedAt: new Date().toISOString(),
           revokedReason: reason || 'revoked'
         });
+        dirty = true;
       });
-      await batch.commit();
+      if (dirty) await batch.commit();
       if (currentSession && currentSession.username === username) {
         logout('Your stay has ended. Thank you for staying with us!');
       }
@@ -323,13 +466,11 @@ const Security = (function() {
     }
   }
 
-  // Subscribe to a session doc; calls onInactive when it is revoked.
   function watchSession(sessionId, onInactive) {
     try {
       return db.collection('deviceSessions').doc(sessionId).onSnapshot(doc => {
-        if (doc.exists) {
-          const data = doc.data();
-          if (data.active === false) onInactive(data);
+        if (doc.exists && doc.data().active === false) {
+          onInactive(doc.data());
         }
       }, () => {});
     } catch (e) {
@@ -337,10 +478,34 @@ const Security = (function() {
     }
   }
 
-  function logout(message) {
+  async function logout(message) {
+    const oldSession = currentSession;
     currentSession = null;
     sessionStorage.removeItem('hotel_session');
     if (message) sessionStorage.setItem('hotel_logout_message', message);
+    // Mark current session inactive and sign out of Firebase Auth (bounded wait).
+    const tasks = [];
+    try {
+      if (oldSession && oldSession.sessionId) {
+        tasks.push(
+          db.collection('deviceSessions').doc(oldSession.sessionId).update({
+            active: false,
+            loggedOutAt: new Date().toISOString()
+          }).catch(() => {})
+        );
+      }
+    } catch (e) { }
+    try {
+      if (isFirebaseAuthMode() && fbAuth.currentUser) {
+        tasks.push(fbAuth.signOut().catch(() => {}));
+      }
+    } catch (e) { }
+    if (tasks.length > 0) {
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise(resolve => setTimeout(resolve, 450))
+      ]);
+    }
     location.href = 'index.html';
   }
 
@@ -354,12 +519,19 @@ const Security = (function() {
     clearRateLimit,
     isSafeUrl,
     safeUrlOrNull,
+    safeImageSrc,
+    isEncryptedPayload,
     encryptText,
     decryptText,
     ensureKey,
+    exportEncryptionKey,
+    importEncryptionKey,
     encryptFields,
     decryptFields,
     SENSITIVE_FIELDS,
+    isFirebaseAuthMode,
+    usernameToEmail,
+    signInFirebase,
     getDeviceId,
     createSession,
     loadSession,

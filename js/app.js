@@ -1,6 +1,10 @@
 let currentGuestAadharFront = null;
 let currentGuestAadharBack = null;
 let currentGuestSignature = null;
+let lockedImageFlags = { aadharFront: false, aadharBack: false, signature: false };
+let guestDraftBound = false;
+let bookingDraftBound = false;
+let currentEditingBookingRoomId = null;
 let currentDetailGuestId = null;
 let currentRoomId = null;
 let currentBookingFilter = 'all';
@@ -64,9 +68,61 @@ const PAGE_LABELS = {
     'bookings': 'Bookings',
     'requests': 'Requests',
     'devices': 'Devices',
+    'settings': 'Settings',
     'guest-home': 'My Room',
     'guest-requests': 'My Requests'
 };
+
+function lookupCredential(username) {
+    return (typeof getCredential === 'function') ? getCredential(username) : null;
+}
+
+function safeImg(src) {
+    return (typeof Security !== 'undefined' && typeof Security.safeImageSrc === 'function')
+        ? Security.safeImageSrc(src)
+        : '';
+}
+
+function isUndecryptableValue(val) {
+    return typeof SECURITY_CONFIG !== 'undefined' && val === SECURITY_CONFIG.UNDECRYPTABLE_LABEL;
+}
+
+function nextBookingReference() {
+    let max = 0;
+    (cachedBookings || []).forEach(b => {
+        const m = /^HTL-(\d+)$/i.exec(String(b.reference || '').trim());
+        if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > max) max = n;
+        }
+    });
+    return 'HTL-' + String(max + 1).padStart(3, '0');
+}
+
+async function syncGuestActiveRoomEmails(guestIds) {
+    const ids = Array.from(new Set((guestIds || []).filter(Boolean)));
+    if (ids.length === 0 || typeof setGuestsActiveRoomEmail !== 'function') return;
+    const today = getToday();
+    for (const gid of ids) {
+        const active = cachedBookings.find(b => {
+            if (b.status === 'Cancelled' || b.status === 'Checked-Out') return false;
+            if (!(today >= b.checkIn && today <= b.checkOut)) return false;
+            const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+            return gids.includes(gid);
+        });
+        let desired = '';
+        if (active) {
+            const room = getRoomById(active.roomId);
+            if (room && room.number) {
+                desired = Security.usernameToEmail('room' + room.number);
+            }
+        }
+        const g = cachedGuests.find(x => x.id === gid);
+        if (g && (g.activeRoomEmail || '') !== desired) {
+            await setGuestsActiveRoomEmail([gid], desired);
+        }
+    }
+}
 
 function statusBadgeClass(status) {
     const s = String(status || 'Confirmed').toLowerCase();
@@ -196,7 +252,11 @@ function startRequestsListener() {
         if (authSession.role === 'guest') {
             if (!guestBooking) return;
             const bookingId = guestBooking.id;
-            requestsUnsub = db.collection('requests').where('bookingId', '==', bookingId).onSnapshot(snapshot => {
+            let q = db.collection('requests').where('bookingId', '==', bookingId);
+            if (guestRoom && guestRoom.number) {
+                q = q.where('roomNumber', '==', String(guestRoom.number));
+            }
+            requestsUnsub = q.onSnapshot(snapshot => {
                 if (!authSession || authSession.role !== 'guest') return;
                 if (!guestBooking || guestBooking.id !== bookingId) return;
                 cachedRequests = snapshot.docs.map(doc => doc.data()).filter(r => r.bookingId === bookingId);
@@ -272,6 +332,8 @@ function setupNavigation() {
             if (page === 'bookings') renderBookings();
             if (page === 'requests') loadRequests();
             if (page === 'devices') loadDevices();
+            if (page === 'settings') renderSettings();
+            if (page !== 'settings') hideExportedKey();
             if (page === 'guest-home') renderGuestHome();
             if (page === 'guest-requests') renderGuestRequests();
             if (authSession && authSession.role === 'admin') primeNotificationAudio();
@@ -640,11 +702,15 @@ function renderBookings() {
     });
 
     if (currentBookingFilter === 'upcoming') {
-        filtered = filtered.filter(b => b.checkIn > today);
+        filtered = filtered.filter(b =>
+            b.status !== 'Checked-Out' && b.status !== 'Cancelled' && b.checkIn > today
+        );
     } else if (currentBookingFilter === 'checked-in') {
-        filtered = filtered.filter(b => today >= b.checkIn && today <= b.checkOut);
+        filtered = filtered.filter(b =>
+            b.status !== 'Checked-Out' && b.status !== 'Cancelled' && today >= b.checkIn && today <= b.checkOut
+        );
     } else if (currentBookingFilter === 'checked-out') {
-        filtered = filtered.filter(b => b.checkOut < today);
+        filtered = filtered.filter(b => b.status === 'Checked-Out' || b.checkOut < today);
     }
 
     filtered.sort((a, b) => new Date(b.checkIn) - new Date(a.checkIn));
@@ -694,84 +760,124 @@ function filterBookings() {
 }
 
 async function changeBookingStatus(bookingId, newStatus) {
-    await updateBookingStatus(bookingId, newStatus);
-    if (newStatus === 'Checked-Out') {
+    try {
+        await updateBookingStatus(bookingId, newStatus);
         const booking = getBookingById(bookingId);
-        if (booking) {
-            const today = getToday();
-            const room = getRoomById(booking.roomId);
-            const checkout = {
-                id: generateId(),
-                roomId: booking.roomId,
-                roomNumber: room ? room.number : '',
-                bookingId: bookingId,
-                date: today,
-                createdAt: new Date().toISOString()
-            };
-            await saveCheckoutData(checkout);
-            await updateRoomStatus(booking.roomId, 'available');
-            if (room && room.number) {
-                await Security.revokeSessionsForUser('room' + room.number, 'checkout');
+        if (newStatus === 'Checked-Out') {
+            if (booking) {
+                const today = getToday();
+                const room = getRoomById(booking.roomId);
+                const checkout = {
+                    id: generateId(),
+                    roomId: booking.roomId,
+                    roomNumber: room ? room.number : '',
+                    bookingId: bookingId,
+                    date: today,
+                    createdAt: new Date().toISOString()
+                };
+                await saveCheckoutData(checkout);
+                await updateRoomStatus(booking.roomId, 'available');
+                if (room && room.number) {
+                    await Security.revokeSessionsForUser('room' + room.number, 'checkout');
+                }
+            }
+        } else if (newStatus === 'Checked-In') {
+            if (booking) {
+                await updateRoomStatus(booking.roomId, 'occupied');
             }
         }
-    } else if (newStatus === 'Checked-In') {
-        const booking = getBookingById(bookingId);
+        await updateRoomStatusesFromBookings();
         if (booking) {
-            await updateRoomStatus(booking.roomId, 'occupied');
+            const gids = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+            await syncGuestActiveRoomEmails(gids);
+        }
+        showToast('Booking status updated');
+        renderRoomGrid();
+        renderBookings();
+        renderDashboard();
+    } catch (err) {
+        console.error('Status update error:', err);
+        showToast('Could not update booking status', 'error');
+        renderBookings();
+    }
+}
+
+function setUploadPreview(previewId, placeholderId, src, isLocked) {
+    const preview = document.getElementById(previewId);
+    const placeholder = document.getElementById(placeholderId);
+    const safe = safeImg(src);
+    if (safe) {
+        preview.src = safe;
+        preview.style.display = 'block';
+        placeholder.style.display = 'none';
+    } else {
+        preview.style.display = 'none';
+        preview.removeAttribute('src');
+        placeholder.style.display = 'flex';
+        const span = placeholder.querySelector('span');
+        if (span) {
+            if (isLocked) {
+                span.textContent = 'Encrypted on another device — upload to replace';
+            } else if (previewId === 'frontPreview') {
+                span.textContent = 'Upload front';
+            } else if (previewId === 'backPreview') {
+                span.textContent = 'Upload back';
+            } else {
+                span.textContent = 'Upload signature photo';
+            }
         }
     }
-    await updateRoomStatusesFromBookings();
-    showToast('Booking status updated');
-    renderRoomGrid();
-    renderBookings();
-    renderDashboard();
 }
 
 function openGuestModal(id) {
     const modal = document.getElementById('guestModal');
     const title = document.getElementById('guestModalTitle');
     const form = document.getElementById('guestForm');
+    const notice = document.getElementById('guestLockedNotice');
 
     form.reset();
     document.getElementById('guestId').value = '';
-    document.getElementById('frontPreview').style.display = 'none';
-    document.getElementById('backPreview').style.display = 'none';
-    document.getElementById('signaturePreview').style.display = 'none';
-    document.getElementById('frontPlaceholder').style.display = 'flex';
-    document.getElementById('backPlaceholder').style.display = 'flex';
-    document.getElementById('signaturePlaceholder').style.display = 'flex';
     currentGuestAadharFront = null;
     currentGuestAadharBack = null;
     currentGuestSignature = null;
+    lockedImageFlags = { aadharFront: false, aadharBack: false, signature: false };
+    setUploadPreview('frontPreview', 'frontPlaceholder', '', false);
+    setUploadPreview('backPreview', 'backPlaceholder', '', false);
+    setUploadPreview('signaturePreview', 'signaturePlaceholder', '', false);
+    if (notice) { notice.style.display = 'none'; notice.textContent = ''; }
 
     if (id) {
         const guest = getGuestById(id);
         if (guest) {
             title.textContent = 'Edit Guest';
             document.getElementById('guestId').value = guest.id;
-            document.getElementById('guestName').value = guest.name;
-            document.getElementById('guestPhone').value = guest.phone;
+            document.getElementById('guestName').value = guest.name || '';
+            document.getElementById('guestPhone').value = guest.phone || '';
             document.getElementById('guestEmail').value = guest.email || '';
             document.getElementById('guestSerialNo').value = guest.serialNo || '';
             document.getElementById('guestNotes').value = guest.notes || '';
-            if (guest.aadharFront) {
-                currentGuestAadharFront = guest.aadharFront;
-                document.getElementById('frontPreview').src = guest.aadharFront;
-                document.getElementById('frontPreview').style.display = 'block';
-                document.getElementById('frontPlaceholder').style.display = 'none';
+
+            lockedImageFlags = {
+                aadharFront: Boolean(guest.aadharFrontLocked),
+                aadharBack: Boolean(guest.aadharBackLocked),
+                signature: Boolean(guest.signatureLocked)
+            };
+            const hasLockedField =
+                lockedImageFlags.aadharFront || lockedImageFlags.aadharBack || lockedImageFlags.signature ||
+                isUndecryptableValue(guest.phone) || isUndecryptableValue(guest.email) ||
+                isUndecryptableValue(guest.serialNo) || isUndecryptableValue(guest.notes);
+            if (notice && hasLockedField) {
+                notice.textContent = 'Some fields were encrypted with a key from another device. Untouched locked fields are preserved automatically — import the backup key under Settings to view them.';
+                notice.style.display = 'block';
             }
-            if (guest.aadharBack) {
-                currentGuestAadharBack = guest.aadharBack;
-                document.getElementById('backPreview').src = guest.aadharBack;
-                document.getElementById('backPreview').style.display = 'block';
-                document.getElementById('backPlaceholder').style.display = 'none';
-            }
-            if (guest.signature) {
-                currentGuestSignature = guest.signature;
-                document.getElementById('signaturePreview').src = guest.signature;
-                document.getElementById('signaturePreview').style.display = 'block';
-                document.getElementById('signaturePlaceholder').style.display = 'none';
-            }
+
+            if (guest.aadharFront) currentGuestAadharFront = guest.aadharFront;
+            if (guest.aadharBack) currentGuestAadharBack = guest.aadharBack;
+            if (guest.signature) currentGuestSignature = guest.signature;
+
+            setUploadPreview('frontPreview', 'frontPlaceholder', guest.aadharFront, lockedImageFlags.aadharFront);
+            setUploadPreview('backPreview', 'backPlaceholder', guest.aadharBack, lockedImageFlags.aadharBack);
+            setUploadPreview('signaturePreview', 'signaturePlaceholder', guest.signature, lockedImageFlags.signature);
         }
     } else {
         title.textContent = 'Add Guest';
@@ -780,56 +886,60 @@ function openGuestModal(id) {
 
     modal.classList.add('active');
 
-    const guestDraftFields = ['guestName', 'guestPhone', 'guestEmail', 'guestSerialNo', 'guestNotes'];
-    guestDraftFields.forEach(f => {
-        document.getElementById(f).addEventListener('input', () => {
-            debounceDraft('guest', () => {
-                const d = {};
-                guestDraftFields.forEach(k => d[k] = document.getElementById(k).value);
-                return d;
+    if (!guestDraftBound) {
+        guestDraftBound = true;
+        const guestDraftFields = ['guestName', 'guestPhone', 'guestEmail', 'guestSerialNo', 'guestNotes'];
+        guestDraftFields.forEach(f => {
+            document.getElementById(f).addEventListener('input', () => {
+                debounceDraft('guest', () => {
+                    const d = {};
+                    guestDraftFields.forEach(k => d[k] = document.getElementById(k).value);
+                    return d;
+                });
             });
         });
-    });
+    }
 }
 
 function closeGuestModal() {
     document.getElementById('guestModal').classList.remove('active');
 }
 
-function handleAadharUpload(event, side) {
-    const file = event.target.files[0];
+async function handleAadharUpload(event, side) {
+    const file = event.target.files && event.target.files[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const base64 = e.target.result;
+    try {
+        // Compress so front + back + signature comfortably fit Firestore's 1 MB doc limit.
+        const compressed = await compressImageFile(file, 1024, 0.72, 250000);
         if (side === 'front') {
-            currentGuestAadharFront = base64;
-            document.getElementById('frontPreview').src = base64;
-            document.getElementById('frontPreview').style.display = 'block';
-            document.getElementById('frontPlaceholder').style.display = 'none';
+            currentGuestAadharFront = compressed;
+            lockedImageFlags.aadharFront = false;
+            setUploadPreview('frontPreview', 'frontPlaceholder', compressed, false);
         } else {
-            currentGuestAadharBack = base64;
-            document.getElementById('backPreview').src = base64;
-            document.getElementById('backPreview').style.display = 'block';
-            document.getElementById('backPlaceholder').style.display = 'none';
+            currentGuestAadharBack = compressed;
+            lockedImageFlags.aadharBack = false;
+            setUploadPreview('backPreview', 'backPlaceholder', compressed, false);
         }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+        console.warn('Aadhaar image error', err);
+        showToast(err.message || 'Could not process image', 'error');
+        event.target.value = '';
+    }
 }
 
-function handleSignatureUpload(event) {
-    const file = event.target.files[0];
+async function handleSignatureUpload(event) {
+    const file = event.target.files && event.target.files[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        currentGuestSignature = e.target.result;
-        document.getElementById('signaturePreview').src = currentGuestSignature;
-        document.getElementById('signaturePreview').style.display = 'block';
-        document.getElementById('signaturePlaceholder').style.display = 'none';
-    };
-    reader.readAsDataURL(file);
+    try {
+        const compressed = await compressImageFile(file, 960, 0.75, 180000);
+        currentGuestSignature = compressed;
+        lockedImageFlags.signature = false;
+        setUploadPreview('signaturePreview', 'signaturePlaceholder', compressed, false);
+    } catch (err) {
+        console.warn('Signature image error', err);
+        showToast(err.message || 'Could not process signature image', 'error');
+        event.target.value = '';
+    }
 }
 
 async function saveGuest(event) {
@@ -837,136 +947,229 @@ async function saveGuest(event) {
     if (isSaving) return;
     isSaving = true;
 
-    const id = document.getElementById('guestId').value || generateId();
-    const guest = {
-        id: id,
-        name: document.getElementById('guestName').value.trim(),
-        phone: document.getElementById('guestPhone').value.trim(),
-        email: document.getElementById('guestEmail').value.trim(),
-        serialNo: document.getElementById('guestSerialNo').value.trim(),
-        aadharFront: currentGuestAadharFront,
-        aadharBack: currentGuestAadharBack,
-        signature: currentGuestSignature,
-        notes: document.getElementById('guestNotes').value.trim(),
-        createdAt: getGuestById(id)?.createdAt || new Date().toISOString()
-    };
+    try {
+        const isEdit = Boolean(document.getElementById('guestId').value);
+        const id = document.getElementById('guestId').value || generateId();
+        const existing = isEdit ? getGuestById(id) : null;
+        const guest = {
+            id: id,
+            name: document.getElementById('guestName').value.trim(),
+            phone: document.getElementById('guestPhone').value.trim(),
+            email: document.getElementById('guestEmail').value.trim(),
+            serialNo: document.getElementById('guestSerialNo').value.trim(),
+            aadharFront: currentGuestAadharFront,
+            aadharBack: currentGuestAadharBack,
+            signature: currentGuestSignature,
+            notes: document.getElementById('guestNotes').value.trim(),
+            activeRoomEmail: (existing && existing.activeRoomEmail) || '',
+            createdAt: (existing && existing.createdAt) || new Date().toISOString()
+        };
+        if (lockedImageFlags.aadharFront && !guest.aadharFront) guest.aadharFrontLocked = true;
+        if (lockedImageFlags.aadharBack && !guest.aadharBack) guest.aadharBackLocked = true;
+        if (lockedImageFlags.signature && !guest.signature) guest.signatureLocked = true;
 
-    const isEdit = document.getElementById('guestId').value;
-    await saveGuestData(guest);
-    clearDraft('guest');
-    showToast(isEdit ? 'Guest updated' : 'Guest added');
-    isSaving = false;
-    closeGuestModal();
-    renderGuests();
-    renderDashboard();
+        await saveGuestData(guest);
+        clearDraft('guest');
+        showToast(isEdit ? 'Guest updated' : 'Guest added');
+        closeGuestModal();
+        renderGuests();
+        renderDashboard();
+    } catch (err) {
+        console.error('Save guest error:', err);
+        showToast('Could not save guest', 'error');
+    } finally {
+        isSaving = false;
+    }
 }
 
 async function deleteGuest(id) {
     if (isSaving) return;
     if (await showConfirmDialog('Are you sure you want to delete this guest?')) {
         isSaving = true;
-        await deleteGuestData(id);
-        showToast('Guest deleted');
-        isSaving = false;
-        renderGuests();
-        renderDashboard();
+        try {
+            await deleteGuestData(id);
+            showToast('Guest deleted');
+            renderGuests();
+            renderDashboard();
+        } catch (err) {
+            console.error('Delete guest error:', err);
+            showToast('Could not delete guest', 'error');
+        } finally {
+            isSaving = false;
+        }
+    }
+}
+
+function showBookingNotice(msg) {
+    const el = document.getElementById('bookingConflictNotice');
+    if (!el) return;
+    if (!msg) {
+        el.style.display = 'none';
+        el.textContent = '';
+    } else {
+        el.textContent = msg;
+        el.style.display = 'block';
     }
 }
 
 async function saveBooking(event) {
     event.preventDefault();
     if (isSaving) return;
-    isSaving = true;
+    showBookingNotice('');
 
+    const isEdit = Boolean(document.getElementById('bookingId').value);
     const id = document.getElementById('bookingId').value || generateId();
     const roomId = document.getElementById('bookingRoom').value;
     const checkIn = document.getElementById('bookingCheckIn').value;
     const checkOut = document.getElementById('bookingCheckOut').value;
     const guestIds = getSelectedGuestIds();
 
-    const existingBooking = getBookingById(id);
-    const booking = {
-        id: id,
-        reference: existingBooking?.reference || 'HTL-' + String(cachedBookings.length + 1).padStart(3, '0'),
-        // Keep the booking's status when editing; new bookings default to Confirmed
-        status: existingBooking?.status || 'Confirmed',
-        guestIds: guestIds,
-        roomId: roomId,
-        checkIn: checkIn,
-        checkOut: checkOut,
-        checkInTime: document.getElementById('bookingCheckInTime').value || '14:00',
-        checkOutTime: document.getElementById('bookingCheckOutTime').value || '11:00',
-        pricePerNight: parseFloat(document.getElementById('bookingPrice').value) || 0,
-        totalPrice: parseFloat(document.getElementById('bookingTotal').value) || 0,
-        advancePaid: parseFloat(document.getElementById('bookingAdvance').value) || 0,
-        createdAt: getBookingById(id)?.createdAt || new Date().toISOString()
-    };
+    if (guestIds.length === 0) {
+        showBookingNotice('Please select at least one guest for this booking.');
+        return;
+    }
+    if (!roomId) {
+        showBookingNotice('Please select a room.');
+        return;
+    }
+    if (!checkIn || !checkOut || checkOut <= checkIn) {
+        showBookingNotice('Check-out date must be after the check-in date.');
+        return;
+    }
 
-    const isEdit = document.getElementById('bookingId').value;
-    await saveBookingData(booking);
-    await updateRoomStatusesFromBookings();
-    clearDraft('booking');
-    showToast(isEdit ? 'Booking updated' : 'Booking added');
-    isSaving = false;
-    closeBookingModal();
-    renderRoomGrid();
-    renderBookings();
-    renderDashboard();
+    isSaving = true;
+    try {
+        const availability = await isRoomAvailable(roomId, checkIn, checkOut, isEdit ? id : null);
+        if (!availability.available) {
+            const c = availability.conflict;
+            const ref = (c && c.reference) ? (' (' + c.reference + ')') : '';
+            const span = (c && c.checkIn && c.checkOut)
+                ? (' from ' + formatDisplayDate(c.checkIn) + ' to ' + formatDisplayDate(c.checkOut))
+                : '';
+            showBookingNotice('This room is already booked' + ref + span + '. Choose different dates or another room.');
+            return;
+        }
+
+        const existingBooking = isEdit ? getBookingById(id) : null;
+        const oldGuestIds = existingBooking ? (existingBooking.guestIds || (existingBooking.guestId ? [existingBooking.guestId] : [])) : [];
+        const booking = {
+            id: id,
+            reference: (existingBooking && existingBooking.reference) || nextBookingReference(),
+            // Keep the booking's status when editing; new bookings default to Confirmed
+            status: (existingBooking && existingBooking.status) || 'Confirmed',
+            guestIds: guestIds,
+            roomId: roomId,
+            checkIn: checkIn,
+            checkOut: checkOut,
+            checkInTime: document.getElementById('bookingCheckInTime').value || '14:00',
+            checkOutTime: document.getElementById('bookingCheckOutTime').value || '11:00',
+            pricePerNight: Math.max(0, parseFloat(document.getElementById('bookingPrice').value) || 0),
+            totalPrice: Math.max(0, parseFloat(document.getElementById('bookingTotal').value) || 0),
+            advancePaid: Math.max(0, parseFloat(document.getElementById('bookingAdvance').value) || 0),
+            createdAt: (existingBooking && existingBooking.createdAt) || new Date().toISOString()
+        };
+
+        await saveBookingData(booking);
+        await updateRoomStatusesFromBookings();
+        await syncGuestActiveRoomEmails(oldGuestIds.concat(guestIds));
+        clearDraft('booking');
+        showToast(isEdit ? 'Booking updated' : 'Booking added');
+        closeBookingModal();
+        renderRoomGrid();
+        renderBookings();
+        renderDashboard();
+    } catch (err) {
+        console.error('Save booking error:', err);
+        showToast('Could not save booking', 'error');
+    } finally {
+        isSaving = false;
+    }
 }
 
 async function deleteBooking(id) {
     if (isSaving) return;
     if (await showConfirmDialog('Are you sure you want to delete this booking?')) {
         isSaving = true;
-        await deleteBookingData(id);
-        await updateRoomStatusesFromBookings();
-        showToast('Booking deleted');
-        isSaving = false;
-        renderRoomGrid();
-        renderBookings();
-        renderDashboard();
+        try {
+            const existing = getBookingById(id);
+            const gids = existing ? (existing.guestIds || (existing.guestId ? [existing.guestId] : [])) : [];
+            await deleteBookingData(id);
+            await updateRoomStatusesFromBookings();
+            await syncGuestActiveRoomEmails(gids);
+            showToast('Booking deleted');
+            renderRoomGrid();
+            renderBookings();
+            renderDashboard();
+        } catch (err) {
+            console.error('Delete booking error:', err);
+            showToast('Could not delete booking', 'error');
+        } finally {
+            isSaving = false;
+        }
     }
 }
 
 async function saveRoomStatus() {
     if (!currentRoomId || isSaving) return;
     isSaving = true;
-    const room = getRoomById(currentRoomId);
-    const oldStatus = room ? room.status : '';
-    const newStatus = document.getElementById('roomStatusSelect').value;
+    try {
+        const room = getRoomById(currentRoomId);
+        const oldStatus = room ? room.status : '';
+        const newStatus = document.getElementById('roomStatusSelect').value;
 
-    if (oldStatus === 'occupied' && newStatus !== 'occupied') {
-        const roomNum = room ? room.number : '';
-        const activeBooking = cachedBookings.find(b =>
-            b.roomId === currentRoomId &&
-            getToday() >= b.checkIn &&
-            getToday() <= b.checkOut
-        );
-        const checkout = {
-            id: generateId(),
-            roomId: currentRoomId,
-            roomNumber: roomNum,
-            bookingId: activeBooking ? activeBooking.id : null,
-            date: getToday(),
-            createdAt: new Date().toISOString()
-        };
-        await saveCheckoutData(checkout);
+        if (oldStatus === 'occupied' && newStatus !== 'occupied') {
+            const roomNum = room ? room.number : '';
+            const today = getToday();
+            const activeBooking = cachedBookings.find(b =>
+                b.roomId === currentRoomId &&
+                b.status !== 'Cancelled' &&
+                b.status !== 'Checked-Out' &&
+                today >= b.checkIn &&
+                today <= b.checkOut
+            );
+            const checkout = {
+                id: generateId(),
+                roomId: currentRoomId,
+                roomNumber: roomNum,
+                bookingId: activeBooking ? activeBooking.id : null,
+                date: today,
+                createdAt: new Date().toISOString()
+            };
+            await saveCheckoutData(checkout);
 
-        if (activeBooking) {
-            await updateBookingStatus(activeBooking.id, 'Checked-Out');
+            if (activeBooking) {
+                await updateBookingStatus(activeBooking.id, 'Checked-Out');
+                const gids = activeBooking.guestIds || (activeBooking.guestId ? [activeBooking.guestId] : []);
+                await syncGuestActiveRoomEmails(gids);
+            }
+            if (roomNum) {
+                await Security.revokeSessionsForUser('room' + roomNum, 'checkout');
+            }
         }
-        if (roomNum) {
-            await Security.revokeSessionsForUser('room' + roomNum, 'checkout');
-        }
+
+        await updateRoomStatus(currentRoomId, newStatus);
+        showToast('Room status updated');
+        closeRoomModal();
+        renderRoomGrid();
+        renderTodayActivity();
+        renderDashboard();
+    } catch (err) {
+        console.error('Save room status error:', err);
+        showToast('Could not update room status', 'error');
+    } finally {
+        isSaving = false;
     }
+}
 
-    await updateRoomStatus(currentRoomId, newStatus);
-    showToast('Room status updated');
-    closeRoomModal();
-    isSaving = false;
-    renderRoomGrid();
-    renderTodayActivity();
-    renderDashboard();
+function renderPhotoOrFallback(src, locked, alt, imgAttrs) {
+    const safe = safeImg(src);
+    if (safe) {
+        return `<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}" ${imgAttrs || ''}>`;
+    }
+    if (locked) {
+        return '<div class="no-photo photo-locked">Encrypted on another device</div>';
+    }
+    return '<div class="no-photo">No photo uploaded</div>';
 }
 
 function openGuestDetailModal(id) {
@@ -1001,15 +1204,11 @@ function openGuestDetailModal(id) {
             <div class="aadhar-photos">
                 <div class="aadhar-photo-box">
                     <div class="photo-label">Front</div>
-                    ${guest.aadharFront
-                        ? `<img src="${guest.aadharFront}" alt="Aadhaar Front">`
-                        : '<div class="no-photo">No photo uploaded</div>'}
+                    ${renderPhotoOrFallback(guest.aadharFront, guest.aadharFrontLocked, 'Aadhaar Front', 'class="zoomable-img" onclick="openImageLightbox(this.src)" title="Click to view full size"')}
                 </div>
                 <div class="aadhar-photo-box">
                     <div class="photo-label">Back</div>
-                    ${guest.aadharBack
-                        ? `<img src="${guest.aadharBack}" alt="Aadhaar Back">`
-                        : '<div class="no-photo">No photo uploaded</div>'}
+                    ${renderPhotoOrFallback(guest.aadharBack, guest.aadharBackLocked, 'Aadhaar Back', 'class="zoomable-img" onclick="openImageLightbox(this.src)" title="Click to view full size"')}
                 </div>
             </div>
         </div>
@@ -1018,9 +1217,7 @@ function openGuestDetailModal(id) {
             <div class="aadhar-photos">
                 <div class="aadhar-photo-box">
                     <div class="photo-label">Signature</div>
-                    ${guest.signature
-                        ? `<img src="${guest.signature}" alt="Signature">`
-                        : '<div class="no-photo">No signature uploaded</div>'}
+                    ${renderPhotoOrFallback(guest.signature, guest.signatureLocked, 'Signature', 'class="zoomable-img" onclick="openImageLightbox(this.src)" title="Click to view full size"')}
                 </div>
             </div>
         </div>
@@ -1053,11 +1250,17 @@ function showGuestIdView(id) {
     const guest = getGuestById(id);
     if (!guest) return;
     const sheet = document.getElementById('idViewSheet');
-    const photo = (src, label) => `
+    const photo = (src, locked, label) => {
+        const safe = safeImg(src);
+        let body = '<div class="no-photo">Not provided</div>';
+        if (safe) body = `<img src="${escapeHtml(safe)}" alt="${escapeHtml(label)}">`;
+        else if (locked) body = '<div class="no-photo photo-locked">Encrypted on another device</div>';
+        return `
         <div class="id-sheet-photo">
-            <div class="id-sheet-photo-label">${label}</div>
-            ${src ? `<img src="${escapeHtml(src)}" alt="${label}">` : '<div class="no-photo">Not provided</div>'}
+            <div class="id-sheet-photo-label">${escapeHtml(label)}</div>
+            ${body}
         </div>`;
+    };
     sheet.innerHTML = `
         <div class="id-sheet-header">
             <div>
@@ -1074,14 +1277,14 @@ function showGuestIdView(id) {
         <div class="id-sheet-section">
             <h3>Aadhaar Card</h3>
             <div class="id-sheet-photos two">
-                ${photo(guest.aadharFront, 'Front')}
-                ${photo(guest.aadharBack, 'Back')}
+                ${photo(guest.aadharFront, guest.aadharFrontLocked, 'Front')}
+                ${photo(guest.aadharBack, guest.aadharBackLocked, 'Back')}
             </div>
         </div>
         <div class="id-sheet-section">
             <h3>Signature</h3>
             <div class="id-sheet-photos one">
-                ${photo(guest.signature, 'Signature')}
+                ${photo(guest.signature, guest.signatureLocked, 'Signature')}
             </div>
         </div>
     `;
@@ -1104,6 +1307,8 @@ async function openBookingModal(id) {
     const form = document.getElementById('bookingForm');
 
     form.reset();
+    showBookingNotice('');
+    currentEditingBookingRoomId = null;
     document.getElementById('bookingId').value = '';
     document.getElementById('bookingPrice').value = '';
     document.getElementById('bookingTotal').value = '';
@@ -1124,9 +1329,11 @@ async function openBookingModal(id) {
         if (booking) {
             title.textContent = 'Edit Booking';
             document.getElementById('bookingId').value = booking.id;
+            currentEditingBookingRoomId = booking.roomId;
             const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
             document.getElementById('bookingGuestFilter').value = 'all';
             populateGuestCheckboxes(guestIds);
+            populateRoomDropdown(booking.roomId);
             document.getElementById('bookingRoom').value = booking.roomId;
             document.getElementById('bookingCheckIn').value = booking.checkIn;
             document.getElementById('bookingCheckOut').value = booking.checkOut;
@@ -1135,6 +1342,12 @@ async function openBookingModal(id) {
             document.getElementById('bookingPrice').value = booking.pricePerNight || '';
             document.getElementById('bookingTotal').value = booking.totalPrice || '';
             document.getElementById('bookingAdvance').value = booking.advancePaid || '';
+            const nights = calculateNights(booking.checkIn, booking.checkOut);
+            const expected = (Number(booking.pricePerNight) || 0) * Math.max(0, nights);
+            if (booking.totalPrice && expected > 0 && Number(booking.totalPrice) !== expected) {
+                document.getElementById('autoTotal').checked = false;
+                document.getElementById('bookingTotal').readOnly = false;
+            }
         }
     } else {
         title.textContent = 'Add Booking';
@@ -1154,25 +1367,30 @@ async function openBookingModal(id) {
 
     modal.classList.add('active');
 
-    const bookingDraftFields = ['bookingRoom', 'bookingCheckIn', 'bookingCheckOut', 'bookingCheckInTime', 'bookingCheckOutTime', 'bookingPrice', 'bookingTotal', 'bookingAdvance'];
-    bookingDraftFields.forEach(f => {
-        document.getElementById(f).addEventListener('input', () => {
-            debounceDraft('booking', () => {
-                const d = {};
-                bookingDraftFields.forEach(k => d[k] = document.getElementById(k).value);
-                d.guestIds = getSelectedGuestIds();
-                return d;
+    if (!bookingDraftBound) {
+        bookingDraftBound = true;
+        const bookingDraftFields = ['bookingRoom', 'bookingCheckIn', 'bookingCheckOut', 'bookingCheckInTime', 'bookingCheckOutTime', 'bookingPrice', 'bookingTotal', 'bookingAdvance'];
+        bookingDraftFields.forEach(f => {
+            document.getElementById(f).addEventListener('input', () => {
+                debounceDraft('booking', () => {
+                    const d = {};
+                    bookingDraftFields.forEach(k => d[k] = document.getElementById(k).value);
+                    d.guestIds = getSelectedGuestIds();
+                    return d;
+                });
             });
         });
-    });
+    }
 }
 
 function closeBookingModal() {
     document.getElementById('bookingModal').classList.remove('active');
+    currentEditingBookingRoomId = null;
 }
 
 function populateGuestCheckboxes(selectedIds) {
     const container = document.getElementById('bookingGuestCheckboxes');
+    const selected = Array.isArray(selectedIds) ? selectedIds : getSelectedGuestIds();
     const searchInput = document.getElementById('bookingGuestSearch');
     const filterSelect = document.getElementById('bookingGuestFilter');
     const search = searchInput ? searchInput.value.toLowerCase() : '';
@@ -1187,13 +1405,13 @@ function populateGuestCheckboxes(selectedIds) {
     const filtered = cachedGuests.filter(g => {
         const matchesSearch = g.name.toLowerCase().includes(search) || g.phone.includes(search);
         if (!matchesSearch) return false;
-        if (filter === 'never-booked') return !guestIdsWithBookings.has(g.id);
+        if (filter === 'never-booked') return !guestIdsWithBookings.has(g.id) || selected.includes(g.id);
         return true;
     });
 
     container.innerHTML = filtered.map(g => `
         <label class="guest-checkbox">
-            <input type="checkbox" value="${g.id}" ${selectedIds.includes(g.id) ? 'checked' : ''}>
+            <input type="checkbox" value="${escapeHtml(g.id)}" ${selected.includes(g.id) ? 'checked' : ''}>
             <span>${escapeHtml(g.name)}</span>
         </label>
     `).join('');
@@ -1213,27 +1431,30 @@ function filterRooms(type, btn) {
     currentRoomFilter = type;
     document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
-    populateRoomDropdown();
+    const currentVal = document.getElementById('bookingRoom').value;
+    populateRoomDropdown(currentEditingBookingRoomId);
+    if (currentVal) document.getElementById('bookingRoom').value = currentVal;
 }
 
-function populateRoomDropdown() {
+function populateRoomDropdown(includeRoomId) {
     const select = document.getElementById('bookingRoom');
-    const rooms = cachedRooms.filter(r => r.status === 'available');
+    const rooms = cachedRooms.filter(r => r.status === 'available' || (includeRoomId && r.id === includeRoomId));
     const filter = currentRoomFilter;
 
     const filtered = rooms.filter(r => {
+        if (includeRoomId && r.id === includeRoomId) return true;
         if (filter === 'all') return true;
         if (filter === 'AC') return r.type === 'AC';
         if (filter === 'Non-AC') return r.type === 'Non-AC';
         if (filter === 'Single') return r.bedType === 'Single';
         if (filter === 'Double') return r.bedType === 'Double';
         return true;
-    });
+    }).sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
 
     select.innerHTML = '<option value="">Select Room</option>' +
         filtered.map(r => {
             const label = `${r.number} - ${r.type} ${r.bedType}`;
-            return `<option value="${r.id}">${label}</option>`;
+            return `<option value="${escapeHtml(r.id)}">${escapeHtml(label)}</option>`;
         }).join('');
 }
 
@@ -1250,6 +1471,7 @@ function updateBookingPrice() {
     } else {
         priceInput.value = '';
     }
+    calculateTotal();
 }
 
 function calculateTotal() {
@@ -1287,15 +1509,56 @@ function onTotalManualEdit() {
     }
 }
 
+function renderRoomModalInfo(room) {
+    document.getElementById('roomModalInfo').innerHTML = `
+        <p><strong>Type:</strong> ${escapeHtml(room.type)} | <strong>Bed:</strong> ${escapeHtml(room.bedType)} | <strong>Price:</strong> ${escapeHtml(formatCurrency(room.pricePerNight))}</p>
+    `;
+}
+
+function toggleRoomDetailsEditor(force) {
+    const editor = document.getElementById('roomDetailsEditor');
+    const toggle = document.getElementById('roomDetailsToggle');
+    if (!editor) return;
+    const show = (typeof force === 'boolean') ? force : (editor.style.display === 'none');
+    editor.style.display = show ? 'block' : 'none';
+    if (toggle) toggle.textContent = show ? 'Hide room editor' : 'Edit room type & rate';
+}
+
+async function handleSaveRoomDetails() {
+    if (!currentRoomId || isSaving) return;
+    const type = document.getElementById('roomEditType').value;
+    const bedType = document.getElementById('roomEditBedType').value;
+    const pricePerNight = Math.max(0, Number(document.getElementById('roomEditPrice').value) || 0);
+    const btn = document.getElementById('saveRoomDetailsBtn');
+    isSaving = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    try {
+        await saveRoomDetails(currentRoomId, { type, bedType, pricePerNight });
+        const room = getRoomById(currentRoomId);
+        if (room) renderRoomModalInfo(room);
+        toggleRoomDetailsEditor(false);
+        renderRoomGrid();
+        showToast('Room details updated');
+    } catch (err) {
+        console.error('Save room details error:', err);
+        showToast('Could not update room details', 'error');
+    } finally {
+        isSaving = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Details'; }
+    }
+}
+
 function openRoomModal(roomId) {
     const room = getRoomById(roomId);
     if (!room) return;
 
     currentRoomId = roomId;
     document.getElementById('roomModalNumber').textContent = room.number;
-    document.getElementById('roomModalInfo').innerHTML = `
-        <p><strong>Type:</strong> ${room.type} | <strong>Bed:</strong> ${room.bedType} | <strong>Price:</strong> ${formatCurrency(room.pricePerNight)}</p>
-    `;
+    renderRoomModalInfo(room);
+    document.getElementById('roomEditType').value = room.type || 'Non-AC';
+    document.getElementById('roomEditBedType').value = room.bedType || 'Double';
+    document.getElementById('roomEditPrice').value = room.pricePerNight || 0;
+    toggleRoomDetailsEditor(false);
 
     if (room.status === 'occupied') {
         document.getElementById('roomModalOccupied').style.display = 'block';
@@ -1304,6 +1567,8 @@ function openRoomModal(roomId) {
         const today = getToday();
         const booking = cachedBookings.find(b =>
             b.roomId === roomId &&
+            b.status !== 'Cancelled' &&
+            b.status !== 'Checked-Out' &&
             today >= b.checkIn &&
             today <= b.checkOut
         );
@@ -1316,7 +1581,7 @@ function openRoomModal(roomId) {
                     <div class="room-booking-row">
                         <span class="room-booking-label">Guest(s)</span>
                         <div class="room-booking-guests">
-                            ${guests.map(g => `<span class="clickable-name" onclick="closeRoomModal();openGuestDetailModal('${g.id}')">${escapeHtml(g.name)}</span>`).join(', ')}
+                            ${guests.map(g => `<span class="clickable-name" onclick="closeRoomModal();openGuestDetailModal('${escapeHtml(g.id)}')">${escapeHtml(g.name)}</span>`).join(', ')}
                         </div>
                     </div>
                     <div class="room-booking-row">
@@ -1353,17 +1618,19 @@ function closeRoomModal() {
 async function checkoutRoom() {
     if (!currentRoomId || isSaving) return;
     isSaving = true;
-    const room = getRoomById(currentRoomId);
-    const roomNum = room ? room.number : '';
-    const today = getToday();
-
-    const activeBooking = cachedBookings.find(b =>
-        b.roomId === currentRoomId &&
-        today >= b.checkIn &&
-        today <= b.checkOut
-    );
-
     try {
+        const room = getRoomById(currentRoomId);
+        const roomNum = room ? room.number : '';
+        const today = getToday();
+
+        const activeBooking = cachedBookings.find(b =>
+            b.roomId === currentRoomId &&
+            b.status !== 'Cancelled' &&
+            b.status !== 'Checked-Out' &&
+            today >= b.checkIn &&
+            today <= b.checkOut
+        );
+
         const checkout = {
             id: generateId(),
             roomId: currentRoomId,
@@ -1376,22 +1643,26 @@ async function checkoutRoom() {
 
         if (activeBooking) {
             await updateBookingStatus(activeBooking.id, 'Checked-Out');
+            const gids = activeBooking.guestIds || (activeBooking.guestId ? [activeBooking.guestId] : []);
+            await syncGuestActiveRoomEmails(gids);
         }
+
+        await updateRoomStatus(currentRoomId, 'available');
+        if (roomNum) {
+            await Security.revokeSessionsForUser('room' + roomNum, 'checkout');
+        }
+        showToast('Room checked out');
+        closeRoomModal();
+        renderRoomGrid();
+        renderTodayActivity();
+        renderBookings();
+        renderDashboard();
     } catch (err) {
         console.error('Checkout save error:', err);
+        showToast('Could not complete check-out', 'error');
+    } finally {
+        isSaving = false;
     }
-
-    await updateRoomStatus(currentRoomId, 'available');
-    if (roomNum) {
-        await Security.revokeSessionsForUser('room' + roomNum, 'checkout');
-    }
-    showToast('Room checked out');
-    closeRoomModal();
-    isSaving = false;
-    renderRoomGrid();
-    renderTodayActivity();
-    renderBookings();
-    renderDashboard();
 }
 
 /* ============================================================================
@@ -1423,28 +1694,42 @@ function setupLogin() {
                 return;
             }
 
-            const cred = getCredential(username);
-            if (!cred) {
-                // Unknown account: still count as a failure to thwart enumeration
-                Security.recordFailure(rateKey);
-                showLoginError(LOGIN_ERROR_TEXT);
-                return;
-            }
+            const useFirebase = typeof Security.isFirebaseAuthMode === 'function' && Security.isFirebaseAuthMode();
+            let role = null;
+            let displayName = null;
+            let authUid = null;
 
-            // Compare passwords (both already in memory at login time)
-            const match = (password === cred.password);
-            if (!match) {
-                Security.recordFailure(rateKey);
-                console.warn('Login blocked: wrong password for', username);
-                showLoginError(LOGIN_ERROR_TEXT);
-                return;
+            if (useFirebase) {
+                const fbRes = await Security.signInFirebase(username, password);
+                role = fbRes.role;
+                displayName = fbRes.displayName;
+                authUid = fbRes.user ? fbRes.user.uid : null;
+            } else {
+                const cred = lookupCredential(username);
+                if (!cred) {
+                    // Unknown account: still count as a failure to thwart enumeration
+                    Security.recordFailure(rateKey);
+                    showLoginError(LOGIN_ERROR_TEXT);
+                    return;
+                }
+                if (password !== cred.password) {
+                    Security.recordFailure(rateKey);
+                    console.warn('Login blocked: wrong password for', username);
+                    showLoginError(LOGIN_ERROR_TEXT);
+                    return;
+                }
+                role = cred.role;
+                displayName = cred.displayName;
             }
 
             // Room users: logging in means they have checked in.
             // Verify an active booking for their room before allowing access.
-            if (cred.role === 'guest') {
+            if (role === 'guest') {
                 const booking = await findActiveBookingForUsername(username);
                 if (!booking) {
+                    if (useFirebase && typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser) {
+                        await fbAuth.signOut().catch(() => {});
+                    }
                     Security.recordFailure(rateKey);
                     console.warn('Login blocked: no active check-in booking for', username);
                     showLoginError(LOGIN_ERROR_TEXT);
@@ -1454,7 +1739,7 @@ function setupLogin() {
 
             // Success: clear failures, create session, enter the app
             Security.clearRateLimit(rateKey);
-            await Security.createSession(username, cred.role);
+            await Security.createSession(username, role, authUid);
             authSession = Security.getCurrentSession();
 
             document.getElementById('loginScreen').classList.remove('active');
@@ -1475,7 +1760,7 @@ function setupLogin() {
                 renderDashboard();
             }
 
-            showToast('Welcome back, ' + cred.displayName);
+            showToast('Welcome back, ' + (displayName || username));
         } catch (err) {
             console.error('Login error', err);
             // One generic message for every failure (no enumeration)
@@ -1535,8 +1820,9 @@ function updateTopbar(session) {
     if (session) {
         right.style.display = 'flex';
         const isAdmin = session.role === 'admin';
-        const cred = isAdmin ? null : getCredential(session.username);
-        const displayLabel = isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + session.username));
+        const cred = isAdmin ? null : lookupCredential(session.username);
+        const roomDigits = String(session.username || '').replace(/^room/i, '');
+        const displayLabel = isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + roomDigits));
         if (titleEl) titleEl.textContent = isAdmin ? 'Front Desk' : 'Guest Portal';
         if (currentEl) currentEl.textContent = isAdmin ? 'Dashboard' : 'My Room';
         if (roleTagEl) roleTagEl.textContent = isAdmin ? 'Property Console' : 'Guest Portal';
@@ -1625,9 +1911,154 @@ async function loadDevices() {
 
 async function revokeDevice(sessionId) {
     if (!(await showConfirmDialog('Revoke this device session? The user will be signed out.'))) return;
-    await Security.revokeDevice(sessionId);
-    showToast('Device revoked');
-    await loadDevices();
+    try {
+        await Security.revokeDevice(sessionId);
+        showToast('Device revoked');
+        await loadDevices();
+    } catch (err) {
+        console.error('Revoke device error:', err);
+        showToast('Could not revoke device', 'error');
+    }
+}
+
+/* ============================================================================
+   Admin Settings: Encryption Key Backup, Auth Status & CSV Exports
+   ============================================================================ */
+
+function renderSettings() {
+    const authEl = document.getElementById('authStatusDetails');
+    if (!authEl) return;
+    const isFb = typeof Security.isFirebaseAuthMode === 'function' && Security.isFirebaseAuthMode();
+    const domain = (typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.emailDomain) || 'hotel-admin.local';
+    const adminUser = (typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.adminUsername) || 'admin';
+    const deviceId = Security.getDeviceId();
+    authEl.innerHTML = `
+        <div class="guest-detail-row">
+            <div class="guest-detail-label">Mode</div>
+            <div class="guest-detail-value"><span class="status-badge ${isFb ? 'checked-in' : 'confirmed'}">${isFb ? 'Firebase Auth' : 'Legacy Local'}</span></div>
+        </div>
+        <div class="guest-detail-row">
+            <div class="guest-detail-label">Admin Account</div>
+            <div class="guest-detail-value mono">${escapeHtml(isFb ? (adminUser + '@' + domain) : adminUser)}</div>
+        </div>
+        <div class="guest-detail-row">
+            <div class="guest-detail-label">This Device ID</div>
+            <div class="guest-detail-value mono">${escapeHtml(deviceId)}</div>
+        </div>
+    `;
+}
+
+function hideExportedKey() {
+    const out = document.getElementById('exportKeyOutput');
+    if (out) {
+        out.value = '';
+        out.style.display = 'none';
+    }
+}
+
+async function handleExportEncryptionKey() {
+    const out = document.getElementById('exportKeyOutput');
+    try {
+        const key = await Security.exportEncryptionKey();
+        if (out) {
+            out.value = key;
+            out.style.display = 'block';
+            out.focus();
+            out.select();
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(key);
+                showToast('Backup key revealed and copied to clipboard');
+                return;
+            } catch (e) { /* clipboard denied; key is still selected */ }
+        }
+        showToast('Backup key revealed — copy it somewhere safe', 'info');
+    } catch (err) {
+        console.error('Export key error:', err);
+        showToast(err.message || 'Could not export encryption key', 'error');
+    }
+}
+
+async function handleImportEncryptionKey() {
+    const input = document.getElementById('importKeyInput');
+    const raw = (input && input.value || '').trim();
+    if (!raw) {
+        showToast('Paste a backup key first', 'error');
+        return;
+    }
+    const ok = await showConfirmDialog('Replace the encryption key stored in this browser? Guest records encrypted with this key will decrypt immediately after reloading.');
+    if (!ok) return;
+    try {
+        await Security.importEncryptionKey(raw);
+        if (input) input.value = '';
+        hideExportedKey();
+        await getGuests();
+        renderGuests();
+        renderDashboard();
+        showToast('Encryption key imported and guests reloaded');
+    } catch (err) {
+        console.error('Import key error:', err);
+        showToast(err.message || 'Invalid backup key', 'error');
+    }
+}
+
+function downloadCsv(filename, headers, rows) {
+    const lines = [headers.map(csvEscape).join(',')];
+    rows.forEach(row => lines.push(row.map(csvEscape).join(',')));
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportGuestsCsv() {
+    const headers = ['Name', 'Phone', 'Email', 'Serial No', 'Notes', 'Created At'];
+    const rows = (cachedGuests || []).map(g => [
+        g.name || '',
+        g.phone || '',
+        g.email || '',
+        g.serialNo || '',
+        g.notes || '',
+        g.createdAt || ''
+    ]);
+    downloadCsv('hotel-guests-' + getToday() + '.csv', headers, rows);
+    showToast('Guests CSV exported');
+}
+
+function exportBookingsCsv() {
+    const headers = ['Reference', 'Guests', 'Room', 'Check-in', 'Check-in Time', 'Check-out', 'Check-out Time', 'Price/Night', 'Total Price', 'Advance Paid', 'Balance', 'Status'];
+    const rows = (cachedBookings || []).map(b => {
+        const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+        const names = gids.map(gid => {
+            const g = cachedGuests.find(x => x.id === gid);
+            return g ? g.name : 'Unknown';
+        }).join('; ');
+        const room = cachedRooms.find(r => r.id === b.roomId);
+        const total = Number(b.totalPrice) || 0;
+        const advance = Number(b.advancePaid) || 0;
+        return [
+            b.reference || '',
+            names,
+            room ? room.number : '',
+            b.checkIn || '',
+            b.checkInTime || '',
+            b.checkOut || '',
+            b.checkOutTime || '',
+            Number(b.pricePerNight) || 0,
+            total,
+            advance,
+            Math.max(0, total - advance),
+            b.status || 'Confirmed'
+        ];
+    });
+    downloadCsv('hotel-bookings-' + getToday() + '.csv', headers, rows);
+    showToast('Bookings CSV exported');
 }
 
 /* ============================================================================
@@ -1665,14 +2096,26 @@ async function findGuestContext(username) {
 
     let booking = null;
     try {
-        const snap = await db.collection('bookings').where('roomId', '==', room.id).get();
         const today = getToday();
-        booking = snap.docs.map(d => d.data()).find(b =>
+        const isActiveBooking = (b) =>
             b.status !== 'Cancelled' &&
             b.status !== 'Checked-Out' &&
             today >= b.checkIn &&
-            today <= b.checkOut
-        ) || null;
+            today <= b.checkOut;
+
+        // Filter status so Firestore rules (Firebase Auth mode) can prove every
+        // matched document is active before returning results.
+        const snap = await db.collection('bookings')
+            .where('roomId', '==', room.id)
+            .where('status', 'in', ['Confirmed', 'Checked-In'])
+            .get();
+        booking = snap.docs.map(d => d.data()).find(isActiveBooking) || null;
+
+        if (!booking && !Security.isFirebaseAuthMode()) {
+            // Fallback in legacy mode for older booking records missing status.
+            const legacySnap = await db.collection('bookings').where('roomId', '==', room.id).get();
+            booking = legacySnap.docs.map(d => d.data()).find(isActiveBooking) || null;
+        }
     } catch (e) {
         console.warn('Could not query bookings for check-in gate', e);
     }
@@ -1710,7 +2153,7 @@ async function startGuestSession(session) {
         cachedGuests = [];
     }
     try {
-        await getRequestsForBooking(guestBooking.id);
+        await getRequestsForBooking(guestBooking.id, guestRoom.number);
     } catch (e) {
         console.warn('Could not load requests for this booking', e);
         cachedRequests = [];
@@ -1722,6 +2165,12 @@ async function startGuestSession(session) {
     watchGuestSession(session);
     watchGuestBooking();
     startRequestsListener();
+    if (guestCheckInterval) clearInterval(guestCheckInterval);
+    guestCheckInterval = setInterval(() => {
+        if (!guestBooking || getToday() > guestBooking.checkOut) {
+            endGuestSession();
+        }
+    }, 60000);
     return true;
 }
 
@@ -1787,7 +2236,7 @@ function endGuestSession() {
 
 function renderGuestHome() {
     if (!guestBooking || !guestRoom) return;
-    const cred = getCredential(authSession && authSession.username);
+    const cred = lookupCredential(authSession && authSession.username);
     const displayName = (cred && cred.displayName) || ('Room ' + guestRoom.number);
 
     const welcomeEl = document.getElementById('guestWelcomeName');
@@ -1880,13 +2329,20 @@ function renderGuestMyDetails() {
         return;
     }
 
-    const photoBox = (src, label) => `
+    const photoBox = (src, locked, label) => {
+        const safe = safeImg(src);
+        let body = '<div class="no-photo">Not provided</div>';
+        if (safe) {
+            body = `<img src="${escapeHtml(safe)}" alt="${escapeHtml(label)}" onclick="openImageLightbox(this.src)" title="Tap to view full size">`;
+        } else if (locked) {
+            body = '<div class="no-photo photo-locked">Encrypted on another device</div>';
+        }
+        return `
         <div class="self-photo-box">
-            <div class="photo-label">${label}</div>
-            ${src
-                ? `<img src="${escapeHtml(src)}" alt="${label}" onclick="openImageLightbox(this.src)" title="Tap to view full size">`
-                : '<div class="no-photo">Not provided</div>'}
+            <div class="photo-label">${escapeHtml(label)}</div>
+            ${body}
         </div>`;
+    };
 
     el.innerHTML = guests.map((g, idx) => `
         <div class="guest-self-card">
@@ -1901,9 +2357,9 @@ function renderGuestMyDetails() {
                 <div class="guest-self-field"><span class="guest-self-label">Notes</span><span class="guest-self-value">${escapeHtml(g.notes || '-')}</span></div>
             </div>
             <div class="guest-self-photos">
-                ${photoBox(g.aadharFront, 'Aadhaar Front')}
-                ${photoBox(g.aadharBack, 'Aadhaar Back')}
-                ${photoBox(g.signature, 'Signature')}
+                ${photoBox(g.aadharFront, g.aadharFrontLocked, 'Aadhaar Front')}
+                ${photoBox(g.aadharBack, g.aadharBackLocked, 'Aadhaar Back')}
+                ${photoBox(g.signature, g.signatureLocked, 'Signature')}
             </div>
         </div>
     `).join('');
@@ -1939,8 +2395,9 @@ function requestDetailsHtml(r) {
     if (r.staffNote) {
         html += `<div class="request-staff-note"><span class="request-staff-label">Front desk:</span> ${escapeHtml(r.staffNote)}</div>`;
     }
-    if (r.image) {
-        html += `<img class="request-thumb" src="${escapeHtml(r.image)}" alt="Complaint photo" onclick="openImageLightbox(this.src)">`;
+    const imgSrc = safeImg(r.image);
+    if (imgSrc) {
+        html += `<img class="request-thumb" src="${escapeHtml(imgSrc)}" alt="Complaint photo" onclick="openImageLightbox(this.src)">`;
     }
     return html;
 }
@@ -2004,8 +2461,8 @@ function readFileAsDataUrl(file) {
 }
 
 // Resize + JPEG-compress a photo so it stays well inside Firestore's 1 MB
-// document limit (complaints are stored in the requests collection).
-async function compressImageFile(file, maxDim = 1024, quality = 0.72) {
+// document limit (complaints use default 550 KB; guest docs pass smaller budgets).
+async function compressImageFile(file, maxDim = 1024, quality = 0.72, maxChars = 550000) {
     if (!file || !file.type || !file.type.startsWith('image/')) {
         throw new Error('Please choose an image file');
     }
@@ -2034,15 +2491,13 @@ async function compressImageFile(file, maxDim = 1024, quality = 0.72) {
     }
 
     let out = draw(maxDim, quality);
-    // ~550 KB of base64 text is ~410 KB of image data: safely under 1 MB.
-    const MAX_CHARS = 550000;
     let q = quality;
-    while (out.length > MAX_CHARS && q > 0.35) {
+    while (out.length > maxChars && q > 0.35) {
         q = Math.max(0.35, q - 0.1);
         out = draw(maxDim, q);
     }
     let dim = maxDim;
-    while (out.length > MAX_CHARS && dim > 320) {
+    while (out.length > maxChars && dim > 320) {
         dim = Math.round(dim * 0.75);
         out = draw(dim, q);
     }
@@ -2127,10 +2582,11 @@ async function submitComplaint(event) {
 }
 
 function openImageLightbox(src) {
+    const safe = safeImg(src);
     const box = document.getElementById('imageLightbox');
     const img = document.getElementById('imageLightboxImg');
-    if (!box || !img || !src) return;
-    img.src = src;
+    if (!box || !img || !safe) return;
+    img.src = safe;
     box.classList.add('active');
 }
 
@@ -2518,6 +2974,11 @@ async function confirmCheckoutRequest(r) {
     try {
         if (r.bookingId) {
             await updateBookingStatus(r.bookingId, 'Checked-Out');
+            const booking = getBookingById(r.bookingId);
+            if (booking) {
+                const gids = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+                await syncGuestActiveRoomEmails(gids);
+            }
         }
         const checkout = {
             id: generateId(),

@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Helpers (requires Firebase Auth Email/Password enabled)
+    // Configure admin email to match AUTH_CONFIG in js/firebase-config.js
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'admin@hotel-admin.local'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Room accounts use email pattern: room101@hotel-admin.local
+    function guestRoomEmail(roomNumber) {
+      return 'room' + string(roomNumber) + '@hotel-admin.local';
+    }
+
+    function isRoomUser(roomNumber) {
+      return isSignedIn()
+        && roomNumber is string
+        && roomNumber.matches('^[0-9]{1,5}$')
+        && request.auth.token.email == guestRoomEmail(roomNumber);
+    }
+
+    function validShortStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isSafeRequestStatus(s) {
+      return s in ['pending', 'confirmed', 'done'];
+    }
+
+    function isSafeRequestType(t) {
+      return t in ['towel', 'water', 'chai', 'checkout', 'complaint', 'other'];
+    }
+
+    // Helper: check that a booking belongs to the signed-in room user AND is active.
+    function activeBookingMatchesUser(bookingId) {
+      return bookingId is string
+        && bookingId.size() <= 80
+        && exists(/databases/$(database)/documents/bookings/$(bookingId))
+        && get(/databases/$(database)/documents/bookings/$(bookingId)).data.status in ['Confirmed', 'Checked-In']
+        && exists(/databases/$(database)/documents/rooms/$(
+             get(/databases/$(database)/documents/bookings/$(bookingId)).data.roomId
+           ))
+        && isRoomUser(
+             get(/databases/$(database)/documents/rooms/$(
+               get(/databases/$(database)/documents/bookings/$(bookingId)).data.roomId
+             )).data.number
+           );
+    }
+
+    // ---------- rooms ----------
+    match /rooms/{roomId} {
+      allow read: if isAdmin() || isRoomUser(resource.data.number);
+      allow create, update: if isAdmin()
+        && validShortStr(request.resource.data.number, 10)
+        && request.resource.data.status in ['available', 'occupied', 'cleaning', 'maintenance']
+        && (request.resource.data.pricePerNight is int || request.resource.data.pricePerNight is float)
+        && request.resource.data.pricePerNight >= 0;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- guests ----------
+    match /guests/{guestId} {
+      // Guests should only read their own record once linked via booking/roomUid.
+      // For strongest isolation, store `roomEmail` or use a Cloud Function to mirror
+      // active guest profiles per room; until then keep reads restricted to admin.
+      allow read: if isAdmin()
+        || (isSignedIn()
+            && resource.data.activeRoomEmail is string
+            && resource.data.activeRoomEmail == request.auth.token.email);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- bookings ----------
+    match /bookings/{bookingId} {
+      allow read: if isAdmin()
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/rooms/$(resource.data.roomId))
+            && isRoomUser(get(/databases/$(database)/documents/rooms/$(resource.data.roomId)).data.number)
+            && resource.data.status in ['Confirmed', 'Checked-In']);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- checkouts ----------
+    match /checkouts/{checkoutId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    // ---------- requests ----------
+    match /requests/{requestId} {
+      allow read: if isAdmin()
+        || (isRoomUser(resource.data.roomNumber) && activeBookingMatchesUser(resource.data.bookingId));
+
+      allow create: if isAdmin()
+        || (
+          isRoomUser(request.resource.data.roomNumber)
+          && request.resource.data.id == requestId
+          && request.resource.data.status == 'pending'
+          && isSafeRequestType(request.resource.data.type)
+          && validShortStr(request.resource.data.roomNumber, 10)
+          && validShortStr(request.resource.data.roomId, 80)
+          && validShortStr(request.resource.data.bookingId, 80)
+          && validShortStr(request.resource.data.username, 64)
+          && validShortStr(request.resource.data.createdAt, 40)
+          && (!('category' in request.resource.data) || validShortStr(request.resource.data.category, 40))
+          && (!('categoryLabel' in request.resource.data) || validShortStr(request.resource.data.categoryLabel, 60))
+          && (!('checkoutTime' in request.resource.data) || validShortStr(request.resource.data.checkoutTime, 16))
+          && (!('note' in request.resource.data) || validShortStr(request.resource.data.note, 2000))
+          && (!('image' in request.resource.data) || validShortStr(request.resource.data.image, 650000))
+          && activeBookingMatchesUser(request.resource.data.bookingId)
+          && request.resource.data.keys().hasOnly([
+            'id', 'roomNumber', 'roomId', 'bookingId', 'username',
+            'type', 'category', 'categoryLabel', 'note', 'image',
+            'checkoutTime', 'status', 'createdAt'
+          ])
+        );
+
+      allow update: if isAdmin();
+
+      // Guests may only cancel their own still-pending request for an active stay.
+      allow delete: if isAdmin()
+        || (isRoomUser(resource.data.roomNumber)
+            && resource.data.status == 'pending'
+            && activeBookingMatchesUser(resource.data.bookingId));
+    }
+
+    // ---------- deviceSessions ----------
+    match /deviceSessions/{sessionId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.authUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.active == true
+        && validShortStr(request.resource.data.username, 64)
+        && request.resource.data.role == (isAdmin() ? 'admin' : 'guest')
+        && request.resource.data.keys().hasOnly([
+          'sessionId', 'deviceId', 'username', 'role', 'loginAt',
+          'userAgent', 'platform', 'active', 'authUid'
+        ]);
+
+      allow update: if isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.authUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['active', 'loggedOutAt'])
+          && request.resource.data.active == false
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- deny everything else ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

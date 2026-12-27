@@ -64,6 +64,15 @@ async function initRooms(options) {
         groups.get(key).push({ docId: doc.id, ref: doc.ref, data });
     });
 
+    // Check whether duplicate room numbers actually exist before reading
+    // bookings & requests (avoids two extra full-collection scans every load).
+    let hasDuplicates = false;
+    groups.forEach(entries => { if (entries.length > 1) hasDuplicates = true; });
+    if (!hasDuplicates) {
+        cachedRooms = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+        return cachedRooms;
+    }
+
     // Load bookings/requests so we can keep the referenced room doc and
     // remap references away from duplicates that get deleted.
     let bookingsSnap = null;
@@ -149,6 +158,33 @@ async function updateRoomStatus(roomId, status) {
     if (room) room.status = status;
 }
 
+async function saveRoomDetails(roomId, updates) {
+    const clean = {
+        type: updates.type,
+        bedType: updates.bedType,
+        pricePerNight: Math.max(0, Number(updates.pricePerNight) || 0)
+    };
+    await db.collection('rooms').doc(roomId).update(clean);
+    const room = cachedRooms.find(r => r.id === roomId);
+    if (room) Object.assign(room, clean);
+}
+
+// Keep activeRoomEmail synced on guest docs so Firestore rules can strictly
+// isolate guest reads when Firebase Auth mode is enabled.
+async function setGuestsActiveRoomEmail(guestIds, roomEmail) {
+    const ids = Array.from(new Set((guestIds || []).filter(Boolean)));
+    if (ids.length === 0) return;
+    try {
+        const batch = db.batch();
+        ids.forEach(id => {
+            batch.update(db.collection('guests').doc(id), { activeRoomEmail: roomEmail || '' });
+            const g = cachedGuests.find(x => x.id === id);
+            if (g) g.activeRoomEmail = roomEmail || '';
+        });
+        await batch.commit();
+    } catch (e) { /* ignore if doc missing */ }
+}
+
 async function getGuests() {
     const snapshot = await db.collection('guests').get();
     const decrypted = [];
@@ -185,9 +221,17 @@ function getGuestById(id) {
 }
 
 async function saveGuestData(guest) {
+    const preserveLocked = Security.SENSITIVE_FIELDS.some(f =>
+        guest[f] === SECURITY_CONFIG.UNDECRYPTABLE_LABEL ||
+        (Boolean(guest[f + 'Locked']) && (guest[f] === undefined || guest[f] === null || guest[f] === ''))
+    );
     const toPersist = await Security.encryptFields(guest, Security.SENSITIVE_FIELDS);
-    await db.collection('guests').doc(guest.id).set(toPersist);
-    // keep cache in plaintext so the UI works directly
+    if (preserveLocked) {
+        await db.collection('guests').doc(guest.id).set(toPersist, { merge: true });
+    } else {
+        await db.collection('guests').doc(guest.id).set(toPersist);
+    }
+    // keep cache in plaintext (and preserve locked markers for fields left untouched)
     const index = cachedGuests.findIndex(g => g.id === guest.id);
     if (index !== -1) {
         cachedGuests[index] = guest;
@@ -243,15 +287,20 @@ function getBookingStatus(b) {
 }
 
 async function isRoomAvailable(roomId, checkIn, checkOut, excludeBookingId) {
-    const bookings = await getBookings();
-    return !bookings.some(b =>
+    let bookings = cachedBookings;
+    try {
+        const snap = await db.collection('bookings').where('roomId', '==', roomId).get();
+        bookings = snap.docs.map(d => d.data());
+    } catch (e) { /* fall back to cachedBookings */ }
+    const conflict = bookings.find(b =>
         b.roomId === roomId &&
         b.id !== excludeBookingId &&
         b.status !== 'Cancelled' &&
         b.status !== 'Checked-Out' &&
         checkIn < b.checkOut &&
         checkOut > b.checkIn
-    );
+    ) || null;
+    return { available: !conflict, conflict };
 }
 
 async function updateRoomStatusesFromBookings() {
@@ -259,6 +308,7 @@ async function updateRoomStatusesFromBookings() {
     const bookings = cachedBookings.length > 0 ? cachedBookings : await getBookings();
 
     const batch = db.batch();
+    let dirty = false;
     cachedRooms.forEach(room => {
         const activeBooking = bookings.find(b =>
             b.roomId === room.id &&
@@ -280,10 +330,11 @@ async function updateRoomStatusesFromBookings() {
         if (room.status !== newStatus) {
             room.status = newStatus;
             batch.update(db.collection('rooms').doc(room.id), { status: newStatus });
+            dirty = true;
         }
     });
 
-    await batch.commit();
+    if (dirty) await batch.commit();
 }
 
 async function getCheckouts() {
@@ -318,9 +369,13 @@ async function getRequests() {
 
 // Guest portal: load only the requests belonging to this booking (never the
 // whole requests collection, which also holds other rooms' data).
-async function getRequestsForBooking(bookingId) {
+async function getRequestsForBooking(bookingId, roomNumber) {
     if (!bookingId) { cachedRequests = []; return cachedRequests; }
-    const snapshot = await db.collection('requests').where('bookingId', '==', bookingId).get();
+    let query = db.collection('requests').where('bookingId', '==', bookingId);
+    if (roomNumber !== undefined && roomNumber !== null && roomNumber !== '') {
+        query = query.where('roomNumber', '==', String(roomNumber));
+    }
+    const snapshot = await query.get();
     cachedRequests = snapshot.docs.map(doc => doc.data());
     return cachedRequests;
 }
