@@ -12,22 +12,76 @@ let authSession = null;
 let guestBooking = null;
 let guestRoom = null;
 let guestSessionUnsub = null;
+let guestBookingUnsub = null;
 let guestCheckInterval = null;
+let guestEnding = false;
 
 // Complaint (report a problem) modal state
 let currentComplaintCategory = null;
 let currentComplaintImage = null;
 let requestsUnsub = null;
 
+// Admin requests page state
+let currentRequestsTab = 'pending';
+let knownAdminRequestIds = null; // for new-request sound / toast
+let pendingConfirmRequestId = null; // request being confirmed in the ETA modal
+let notificationAudioCtx = null;
+
 // Complaint categories shown in the guest "File a Complaint" modal
 const COMPLAINT_CATEGORIES = {
-    electrical:  { label: 'Electrical / Lights', icon: '\uD83D\uDCA1' },
-    plumbing:    { label: 'Plumbing / Water',   icon: '\uD83D\uDEBF' },
-    ac:          { label: 'AC / Fan / Cooling', icon: '\u2744\uFE0F' },
-    cleanliness: { label: 'Cleanliness',        icon: '\uD83E\uDDF9' },
-    damage:      { label: 'Broken / Damaged',   icon: '\uD83D\uDD28' },
-    other:       { label: 'Other',              icon: '\uD83D\uDCDD' }
+    electrical:  { label: 'Electrical / Lights' },
+    plumbing:    { label: 'Plumbing / Water' },
+    ac:          { label: 'AC / Fan / Cooling' },
+    cleanliness: { label: 'Cleanliness' },
+    damage:      { label: 'Broken / Damaged' },
+    other:       { label: 'Other' }
 };
+
+// Crisp stroke SVG icons (replaces raw emoji glyphs across rendered UI)
+const UI_ICONS = {
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>',
+    towel: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7Z"></path><line x1="5" y1="13" x2="19" y2="13"></line></svg>',
+    water: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>',
+    chai: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"></path><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"></path></svg>',
+    checkout: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>',
+    electrical: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+    plumbing: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>',
+    ac: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line></svg>',
+    cleanliness: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6 1.9 5.7-4.9-3.6L7.1 20 9 14.3l-5-3.6 6.1-1.9L12 3z"></path></svg>',
+    damage: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>',
+    other: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>'
+};
+
+function requestIconHtml(r) {
+    if (r.type === 'complaint') return UI_ICONS[r.category] || UI_ICONS.other;
+    return UI_ICONS[r.type] || UI_ICONS.other;
+}
+
+const PAGE_LABELS = {
+    'dashboard': 'Dashboard',
+    'guests': 'Guests',
+    'bookings': 'Bookings',
+    'requests': 'Requests',
+    'devices': 'Devices',
+    'guest-home': 'My Room',
+    'guest-requests': 'My Requests'
+};
+
+function statusBadgeClass(status) {
+    const s = String(status || 'Confirmed').toLowerCase();
+    if (s === 'checked-in') return 'checked-in';
+    if (s === 'checked-out') return 'checked-out';
+    if (s === 'cancelled') return 'cancelled';
+    return 'confirmed';
+}
+
+function formatRequestTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
 
 // ONE text for every login error (no account enumeration)
 const LOGIN_ERROR_TEXT = 'Invalid credentials or account locked. Please try again later.';
@@ -97,12 +151,13 @@ function renderBalance(total, advance) {
     if (balance <= 0) {
         return '<span class="balance-zero">Paid</span>';
     }
-    return '<span class="balance-positive">Rs. ' + balance.toLocaleString('en-IN') + '</span>';
+    return '<span class="balance-positive">\u20B9' + balance.toLocaleString('en-IN') + '</span>';
 }
 
 document.addEventListener('DOMContentLoaded', async function() {
     setupNavigation();
     setupSidebarToggle();
+    setupEscapeClose();
     setupLogin();
     showLogoutNotice();
     authSession = await Security.loadSession();
@@ -115,13 +170,15 @@ document.addEventListener('DOMContentLoaded', async function() {
     document.getElementById('appLayout').style.display = 'flex';
     updateTopbar(authSession);
     try {
-        await initRooms();
-        await loadAllData();
-        await updateRoomStatusesFromBookings();
-        startRequestsListener();
         if (authSession.role === 'guest') {
+            // Guest sessions load only their own booking, guests and requests.
             await startGuestSession(authSession);
         } else {
+            await initRooms();
+            await loadAllData();
+            await updateRoomStatusesFromBookings();
+            knownAdminRequestIds = new Set(cachedRequests.map(r => r.id));
+            startRequestsListener();
             renderDashboard();
         }
     } catch (err) {
@@ -131,17 +188,41 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 // Live updates for the requests channel (guest + admin) so status changes
 // (e.g. a complaint being confirmed) appear without reloading the page.
+// Admins listen to the whole collection; guests only to their own booking.
 function startRequestsListener() {
     if (requestsUnsub) { try { requestsUnsub(); } catch (e) { } }
+    if (!authSession) return;
     try {
-        requestsUnsub = db.collection('requests').onSnapshot(snapshot => {
-            cachedRequests = snapshot.docs.map(doc => doc.data());
-            if (!authSession) return;
-            if (authSession.role === 'admin') {
-                renderAdminRequests();
-            } else {
+        if (authSession.role === 'guest') {
+            if (!guestBooking) return;
+            const bookingId = guestBooking.id;
+            requestsUnsub = db.collection('requests').where('bookingId', '==', bookingId).onSnapshot(snapshot => {
+                if (!authSession || authSession.role !== 'guest') return;
+                if (!guestBooking || guestBooking.id !== bookingId) return;
+                cachedRequests = snapshot.docs.map(doc => doc.data()).filter(r => r.bookingId === bookingId);
                 renderGuestRequests();
+            }, () => { /* ignore transient listener errors */ });
+            return;
+        }
+        requestsUnsub = db.collection('requests').onSnapshot(snapshot => {
+            const docs = snapshot.docs.map(doc => doc.data());
+            cachedRequests = docs;
+            if (!authSession || authSession.role !== 'admin') return;
+            if (knownAdminRequestIds === null) {
+                knownAdminRequestIds = new Set(docs.map(r => r.id));
+            } else {
+                const fresh = docs.filter(r => r.status === 'pending' && !knownAdminRequestIds.has(r.id));
+                knownAdminRequestIds = new Set(docs.map(r => r.id));
+                if (fresh.length > 0) {
+                    playNotificationChime();
+                    const first = fresh[0];
+                    const extra = fresh.length > 1 ? ' (+' + (fresh.length - 1) + ' more)' : '';
+                    showToast('New request from Room ' + first.roomNumber + ' — ' + requestDisplayLabel(first) + extra, 'info');
+                }
             }
+            updateRequestsBadge();
+            renderAdminRequests();
+            renderReports();
         }, () => { /* ignore transient listener errors */ });
     } catch (e) { /* ignore */ }
 }
@@ -152,6 +233,29 @@ async function loadAllData() {
     try { await purgeResolvedComplaintImages(); } catch (e) { /* ignore */ }
 }
 
+function setupEscapeClose() {
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Escape') return;
+        const lightbox = document.getElementById('imageLightbox');
+        if (lightbox && lightbox.classList.contains('active')) { closeImageLightbox(); return; }
+        const idView = document.getElementById('idViewOverlay');
+        if (idView && idView.classList.contains('active')) { closeGuestIdView(); return; }
+        const openModals = [
+            ['confirmRequestModal', closeConfirmRequestModal],
+            ['checkoutModal', closeCheckoutModal],
+            ['complaintModal', closeComplaintModal],
+            ['roomModal', closeRoomModal],
+            ['bookingModal', closeBookingModal],
+            ['guestDetailModal', closeGuestDetailModal],
+            ['guestModal', closeGuestModal]
+        ];
+        for (const [id, fn] of openModals) {
+            const el = document.getElementById(id);
+            if (el && el.classList.contains('active')) { fn(); return; }
+        }
+    });
+}
+
 function setupNavigation() {
     document.querySelectorAll('.nav-item').forEach(item => {
         item.addEventListener('click', function() {
@@ -160,6 +264,8 @@ function setupNavigation() {
             this.classList.add('active');
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             document.getElementById('page-' + page).classList.add('active');
+            const currentEl = document.getElementById('topbarCurrent');
+            if (currentEl) currentEl.textContent = PAGE_LABELS[page] || page;
             closeSidebar();
             if (page === 'dashboard') renderDashboard();
             if (page === 'guests') renderGuests();
@@ -168,6 +274,7 @@ function setupNavigation() {
             if (page === 'devices') loadDevices();
             if (page === 'guest-home') renderGuestHome();
             if (page === 'guest-requests') renderGuestRequests();
+            if (authSession && authSession.role === 'admin') primeNotificationAudio();
         });
     });
 }
@@ -193,30 +300,206 @@ async function renderDashboard() {
         (b.status === 'Confirmed' || b.status === 'Checked-In') && b.checkOut >= today
     );
 
+    const availableCount = rooms.filter(r => r.status === 'available').length;
+    const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
+    const totalRooms = rooms.length;
+    const occupancyPct = totalRooms ? Math.round((occupiedCount / totalRooms) * 100) : 0;
+
     document.getElementById('statTotalGuests').textContent = guests.length;
     document.getElementById('statActiveBookings').textContent = activeBookings.length;
-    document.getElementById('statAvailableRooms').textContent = rooms.filter(r => r.status === 'available').length;
-    document.getElementById('statOccupiedRooms').textContent = rooms.filter(r => r.status === 'occupied').length;
+    document.getElementById('statAvailableRooms').textContent = availableCount;
+    document.getElementById('statOccupiedRooms').textContent = occupiedCount;
+
+    const guestsMeta = document.getElementById('statTotalGuestsMeta');
+    if (guestsMeta) guestsMeta.textContent = guests.length === 1 ? '1 registered profile' : 'Registered profiles';
+    const bookingsMeta = document.getElementById('statActiveBookingsMeta');
+    if (bookingsMeta) bookingsMeta.textContent = 'Confirmed or in-house';
+    const availMeta = document.getElementById('statAvailableRoomsMeta');
+    if (availMeta) availMeta.textContent = 'of ' + totalRooms + ' total rooms';
+    const occMeta = document.getElementById('statOccupiedRoomsMeta');
+    if (occMeta) occMeta.textContent = occupancyPct + '% occupancy today';
 
     renderRoomGrid();
     renderRecentBookings();
     renderTodayActivity();
+    renderReports();
+}
+
+function formatRs(amount) {
+    return '\u20B9' + (Number(amount) || 0).toLocaleString('en-IN');
+}
+
+// Admin dashboard reports: everything is derived from data already loaded.
+function renderReports() {
+    const grid = document.getElementById('reportsGrid');
+    if (!grid) return;
+
+    const today = getToday();
+    const monthKey = today.slice(0, 7);
+    const rooms = cachedRooms || [];
+    const bookings = cachedBookings || [];
+
+    const occupiedRooms = rooms.filter(r => r.status === 'occupied').length;
+    const totalRooms = rooms.length;
+    const occupancyPct = totalRooms ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
+
+    // In-house bookings right now (room occupied by an active stay)
+    const inHouse = bookings.filter(b =>
+        b.status !== 'Cancelled' && b.status !== 'Checked-Out' &&
+        today >= b.checkIn && today <= b.checkOut
+    );
+    const activeGuestIds = new Set();
+    inHouse.forEach(b => {
+        const ids = b.guestIds || (b.guestId ? [b.guestId] : []);
+        ids.forEach(id => activeGuestIds.add(id));
+    });
+
+    const checkinsToday = bookings.filter(b => b.checkIn === today && b.status !== 'Cancelled');
+    const checkoutsToday = (cachedCheckouts || []).filter(c => c.date === today);
+    const dueCheckoutsToday = bookings.filter(b => b.checkOut === today && b.status !== 'Cancelled');
+
+    // Revenue: bookings whose check-in falls in the current month
+    const monthBookings = bookings.filter(b =>
+        b.status !== 'Cancelled' && String(b.checkIn || '').slice(0, 7) === monthKey
+    );
+    const bookingValue = monthBookings.reduce((s, b) => s + (Number(b.totalPrice) || 0), 0);
+    const advancesCollected = monthBookings.reduce((s, b) => s + (Number(b.advancePaid) || 0), 0);
+    const outstanding = monthBookings.reduce((s, b) =>
+        s + Math.max(0, (Number(b.totalPrice) || 0) - (Number(b.advancePaid) || 0)), 0);
+
+    const reqs = cachedRequests || [];
+    const pendingRequests = reqs.filter(r => r.status === 'pending').length;
+    const openComplaints = reqs.filter(r => r.type === 'complaint' && r.status !== 'done').length;
+    const completedThisMonth = reqs.filter(r =>
+        r.status === 'done' && String(r.resolvedAt || '').slice(0, 7) === monthKey
+    ).length;
+
+    const tiles = [
+        {
+            label: 'Occupancy Today',
+            value: occupancyPct + '%',
+            sub: occupiedRooms + ' of ' + totalRooms + ' rooms occupied',
+            extra: `<div class="report-bar"><span style="width:${occupancyPct}%"></span></div>`,
+            cls: 'report-occupancy'
+        },
+        { label: 'Active Guests Now', value: activeGuestIds.size, sub: inHouse.length + ' active stay' + (inHouse.length === 1 ? '' : 's') },
+        { label: 'Check-ins Today', value: checkinsToday.length, sub: 'Scheduled arrivals today' },
+        { label: 'Check-outs Today', value: checkoutsToday.length, sub: dueCheckoutsToday.length + ' due to check out today' },
+        { label: 'Booking Value (This Month)', value: formatRs(bookingValue), sub: monthBookings.length + ' booking' + (monthBookings.length === 1 ? '' : 's') + ' with check-in this month' },
+        { label: 'Advances Collected', value: formatRs(advancesCollected), sub: 'From this month\'s bookings' },
+        { label: 'Outstanding Balance', value: formatRs(outstanding), sub: 'Still to collect this month' },
+        { label: 'Pending Requests', value: pendingRequests, sub: 'Waiting for staff action', cls: pendingRequests > 0 ? 'report-alert' : '' },
+        { label: 'Open Complaints', value: openComplaints, sub: 'Pending or acknowledged', cls: openComplaints > 0 ? 'report-alert' : '' },
+        { label: 'Completed This Month', value: completedThisMonth, sub: 'Requests & complaints closed' }
+    ];
+
+    grid.innerHTML = tiles.map(t => `
+        <div class="report-tile ${t.cls || ''}">
+            <div class="report-label">${escapeHtml(t.label)}</div>
+            <div class="report-value">${escapeHtml(String(t.value))}</div>
+            <div class="report-sub">${escapeHtml(t.sub)}</div>
+            ${t.extra || ''}
+        </div>
+    `).join('');
+}
+
+// Red pending count on the admin "Requests" sidebar item.
+function updateRequestsBadge() {
+    const badge = document.getElementById('navRequestsBadge');
+    if (!badge) return;
+    const count = (authSession && authSession.role === 'admin')
+        ? cachedRequests.filter(r => r.status === 'pending').length
+        : 0;
+    if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.style.display = 'inline-flex';
+    } else {
+        badge.style.display = 'none';
+    }
+}
+
+// Soft two-tone chime for new requests (Web Audio, no audio file needed).
+function primeNotificationAudio() {
+    try {
+        if (!notificationAudioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            notificationAudioCtx = new Ctx();
+        }
+        if (notificationAudioCtx.state === 'suspended') {
+            notificationAudioCtx.resume().catch(() => {});
+        }
+    } catch (e) { /* audio not available */ }
+}
+
+function playNotificationChime() {
+    try {
+        primeNotificationAudio();
+        const ctx = notificationAudioCtx;
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [[880, 0], [1174.66, 0.16]].forEach(([freq, offset]) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.3);
+        });
+    } catch (e) { /* autoplay may be blocked until the first click */ }
 }
 
 function renderRoomGrid() {
     const rooms = [...cachedRooms].sort((a, b) => {
-        const numA = parseInt(a.number);
-        const numB = parseInt(b.number);
+        const numA = parseInt(a.number, 10);
+        const numB = parseInt(b.number, 10);
         if (numA !== numB) return numA - numB;
-        return a.number.localeCompare(b.number);
+        return String(a.number).localeCompare(String(b.number));
     });
     const grid = document.getElementById('roomGrid');
-    grid.innerHTML = rooms.map(room => `
-        <div class="room-cell ${room.status}" onclick="openRoomModal('${room.id}')">
-            <span class="room-number">${room.number}</span>
-            <span class="room-status">${room.status}</span>
-        </div>
-    `).join('');
+    if (!grid) return;
+    if (rooms.length === 0) {
+        grid.innerHTML = '<div class="empty-state">No rooms configured.</div>';
+        return;
+    }
+
+    // Group rooms by floor (leading digit of room number) for a crisp PMS rack.
+    const floors = new Map();
+    rooms.forEach(room => {
+        const numStr = String(room.number || '');
+        const floorKey = numStr.length >= 3 ? numStr[0] : '0';
+        if (!floors.has(floorKey)) floors.set(floorKey, []);
+        floors.get(floorKey).push(room);
+    });
+
+    const floorKeys = Array.from(floors.keys()).sort((a, b) => Number(a) - Number(b));
+    grid.innerHTML = floorKeys.map(fk => {
+        const label = fk === '0' ? 'Rooms' : 'Floor ' + fk;
+        const cells = floors.get(fk).map(room => {
+            const bedShort = room.bedType === 'Double' ? 'Dbl' : (room.bedType === 'Single' ? 'Sgl' : (room.bedType || ''));
+            const meta = [room.type, bedShort].filter(Boolean).join(' \u00B7 ');
+            const status = room.status || 'available';
+            return `
+                <button type="button" class="room-cell ${escapeHtml(status)}" onclick="openRoomModal('${escapeHtml(room.id)}')">
+                    <span class="room-cell-top">
+                        <span class="room-number">${escapeHtml(room.number)}</span>
+                        <span class="room-dot" aria-hidden="true"></span>
+                    </span>
+                    <span class="room-meta">${escapeHtml(meta)}</span>
+                    <span class="room-status">${escapeHtml(status)}</span>
+                </button>`;
+        }).join('');
+        return `
+            <div class="room-floor-row">
+                <div class="room-floor-label">${escapeHtml(label)}</div>
+                <div class="room-floor-cells">${cells}</div>
+            </div>`;
+    }).join('');
 }
 
 function renderTodayActivity() {
@@ -224,9 +507,14 @@ function renderTodayActivity() {
     const checkins = cachedBookings.filter(b => b.checkIn === today);
     const checkouts = cachedCheckouts.filter(c => c.date === today);
 
+    const checkinCountEl = document.getElementById('todayCheckinsCount');
+    if (checkinCountEl) checkinCountEl.textContent = String(checkins.length);
+    const checkoutCountEl = document.getElementById('todayCheckoutsCount');
+    if (checkoutCountEl) checkoutCountEl.textContent = String(checkouts.length);
+
     const checkinContainer = document.getElementById('todayCheckins');
     if (checkins.length === 0) {
-        checkinContainer.innerHTML = '<div class="activity-empty">No check-ins today</div>';
+        checkinContainer.innerHTML = '<div class="activity-empty">No check-ins scheduled today</div>';
     } else {
         checkinContainer.innerHTML = checkins.map(b => {
             const guestIds = b.guestIds || (b.guestId ? [b.guestId] : []);
@@ -234,10 +522,12 @@ function renderTodayActivity() {
                 const g = cachedGuests.find(guest => guest.id === gid);
                 return g ? g.name : 'Unknown';
             });
+            const room = cachedRooms.find(r => r.id === b.roomId);
+            const tag = room ? ('Rm ' + room.number) : (b.reference || '-');
             return `
                 <div class="activity-item">
                     <span class="activity-name">${names.map(n => escapeHtml(n)).join(', ')}</span>
-                    <span class="activity-room">${escapeHtml(b.reference || '-')}</span>
+                    <span class="activity-room">${escapeHtml(tag)}</span>
                 </div>
             `;
         }).join('');
@@ -245,12 +535,12 @@ function renderTodayActivity() {
 
     const checkoutContainer = document.getElementById('todayCheckouts');
     if (checkouts.length === 0) {
-        checkoutContainer.innerHTML = '<div class="activity-empty">No check-outs today</div>';
+        checkoutContainer.innerHTML = '<div class="activity-empty">No check-outs completed today</div>';
     } else {
         checkoutContainer.innerHTML = checkouts.map(c => `
             <div class="activity-item">
                 <span class="activity-name">Room ${escapeHtml(c.roomNumber)}</span>
-                <span class="activity-room">Checked Out</span>
+                <span class="activity-room">Checked out</span>
             </div>
         `).join('');
     }
@@ -261,13 +551,13 @@ function renderRecentBookings() {
     const guests = cachedGuests;
     const rooms = cachedRooms;
 
-    const recent = bookings
+    const recent = [...bookings]
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, 5);
 
     const tbody = document.getElementById('recentBookingsBody');
     if (recent.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:20px;">No bookings yet</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="cell-empty">No bookings yet</td></tr>';
         return;
     }
 
@@ -278,14 +568,15 @@ function renderRecentBookings() {
             return g ? g.name : 'Unknown';
         });
         const room = rooms.find(r => r.id === b.roomId);
+        const status = b.status || 'Confirmed';
         return `
             <tr>
-                <td><strong>${escapeHtml(b.reference || '-')}</strong></td>
+                <td class="cell-ref">${escapeHtml(b.reference || '-')}</td>
                 <td>${names.map(n => escapeHtml(n)).join(', ')}</td>
-                <td>${room ? room.number : '-'}</td>
-                <td>${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
-                <td>${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
-                <td>-</td>
+                <td class="cell-mono">${room ? escapeHtml(room.number) : '-'}</td>
+                <td class="cell-date">${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
+                <td class="cell-date">${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
+                <td><span class="status-badge ${statusBadgeClass(status)}">${escapeHtml(status)}</span></td>
             </tr>
         `;
     }).join('');
@@ -302,18 +593,18 @@ function renderGuests() {
 
     const tbody = document.getElementById('guestsBody');
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:20px;">No guests found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">No guests found</td></tr>';
         return;
     }
 
     tbody.innerHTML = filtered.map(g => `
         <tr>
             <td><span class="clickable-name" onclick="openGuestDetailModal('${g.id}')">${escapeHtml(g.name)}</span></td>
-            <td>${escapeHtml(g.phone)}</td>
-            <td>${escapeHtml(g.serialNo || '-')}</td>
-            <td>
-                <button class="btn-icon" onclick="openGuestModal('${g.id}')" title="Edit">&#9998;</button>
-                <button class="btn-icon" onclick="deleteGuest('${g.id}')" title="Delete">&#128465;</button>
+            <td class="cell-mono">${escapeHtml(g.phone)}</td>
+            <td class="cell-mono">${escapeHtml(g.serialNo || '-')}</td>
+            <td class="col-actions">
+                <button type="button" class="btn-icon" onclick="openGuestModal('${g.id}')" title="Edit guest" aria-label="Edit guest">${UI_ICONS.edit}</button>
+                <button type="button" class="btn-icon btn-icon--danger" onclick="deleteGuest('${g.id}')" title="Delete guest" aria-label="Delete guest">${UI_ICONS.trash}</button>
             </td>
         </tr>
     `).join('');
@@ -325,7 +616,7 @@ function filterGuests() {
 
 function setBookingFilter(filter, btn) {
     currentBookingFilter = filter;
-    document.querySelectorAll('.booking-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('#bookingTabs .booking-tab').forEach(t => t.classList.remove('active'));
     btn.classList.add('active');
     renderBookings();
 }
@@ -360,7 +651,7 @@ function renderBookings() {
 
     const tbody = document.getElementById('bookingsBody');
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-secondary);padding:20px;">No bookings found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="cell-empty">No bookings found</td></tr>';
         return;
     }
 
@@ -381,17 +672,17 @@ function renderBookings() {
                </select>`;
         return `
             <tr>
-                <td><strong>${escapeHtml(b.reference || '-')}</strong></td>
+                <td class="cell-ref">${escapeHtml(b.reference || '-')}</td>
                 <td><div class="guest-tags">${names.map(n => `<span class="guest-tag">${escapeHtml(n)}</span>`).join('')}</div></td>
-                <td>${room ? room.number : '-'}</td>
-                <td>${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
-                <td>${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
-                <td>${b.totalPrice > 0 ? 'Rs. ' + b.totalPrice.toLocaleString('en-IN') : '-'}</td>
-                <td>${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid) : '-'}</td>
+                <td class="cell-mono">${room ? escapeHtml(room.number) : '-'}</td>
+                <td class="cell-date">${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
+                <td class="cell-date">${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
+                <td class="col-num cell-money">${b.totalPrice > 0 ? '\u20B9' + b.totalPrice.toLocaleString('en-IN') : '-'}</td>
+                <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid) : '-'}</td>
                 <td>${statusSelect}</td>
-                <td>
-                    <button class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit">&#9998;</button>
-                    <button class="btn-icon" onclick="deleteBooking('${b.id}')" title="Delete">&#128465;</button>
+                <td class="col-actions">
+                    <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
+                    <button type="button" class="btn-icon btn-icon--danger" onclick="deleteBooking('${b.id}')" title="Delete booking" aria-label="Delete booking">${UI_ICONS.trash}</button>
                 </td>
             </tr>
         `;
@@ -735,6 +1026,10 @@ function openGuestDetailModal(id) {
         </div>
     `;
 
+    document.getElementById('showIdFromDetail').onclick = function() {
+        showGuestIdView(id);
+    };
+
     document.getElementById('editGuestFromDetail').onclick = function() {
         closeGuestDetailModal();
         openGuestModal(id);
@@ -753,6 +1048,56 @@ function closeGuestDetailModal() {
     currentDetailGuestId = null;
 }
 
+// Full-screen ID sheet for the admin (e.g. to show police or print).
+function showGuestIdView(id) {
+    const guest = getGuestById(id);
+    if (!guest) return;
+    const sheet = document.getElementById('idViewSheet');
+    const photo = (src, label) => `
+        <div class="id-sheet-photo">
+            <div class="id-sheet-photo-label">${label}</div>
+            ${src ? `<img src="${escapeHtml(src)}" alt="${label}">` : '<div class="no-photo">Not provided</div>'}
+        </div>`;
+    sheet.innerHTML = `
+        <div class="id-sheet-header">
+            <div>
+                <div class="id-sheet-brand">Hotel Guest ID Record</div>
+                <h2>${escapeHtml(guest.name)}</h2>
+            </div>
+            <div class="id-sheet-meta">
+                <div><strong>Phone:</strong> ${escapeHtml(guest.phone || '-')}</div>
+                <div><strong>Serial No (ID):</strong> ${escapeHtml(guest.serialNo || '-')}</div>
+                <div><strong>Email:</strong> ${escapeHtml(guest.email || '-')}</div>
+                ${guest.notes ? `<div><strong>Notes:</strong> ${escapeHtml(guest.notes)}</div>` : ''}
+            </div>
+        </div>
+        <div class="id-sheet-section">
+            <h3>Aadhaar Card</h3>
+            <div class="id-sheet-photos two">
+                ${photo(guest.aadharFront, 'Front')}
+                ${photo(guest.aadharBack, 'Back')}
+            </div>
+        </div>
+        <div class="id-sheet-section">
+            <h3>Signature</h3>
+            <div class="id-sheet-photos one">
+                ${photo(guest.signature, 'Signature')}
+            </div>
+        </div>
+    `;
+    document.getElementById('idViewOverlay').classList.add('active');
+    document.body.classList.add('id-view-open');
+}
+
+function closeGuestIdView() {
+    document.getElementById('idViewOverlay').classList.remove('active');
+    document.body.classList.remove('id-view-open');
+}
+
+function printGuestId() {
+    window.print();
+}
+
 async function openBookingModal(id) {
     const modal = document.getElementById('bookingModal');
     const title = document.getElementById('bookingModalTitle');
@@ -767,7 +1112,6 @@ async function openBookingModal(id) {
     document.getElementById('bookingGuestFilter').value = 'never-booked';
     document.getElementById('autoTotal').checked = true;
     document.getElementById('bookingTotal').readOnly = true;
-    document.getElementById('bookingTotal').style.background = 'var(--bg-primary)';
     currentRoomFilter = 'all';
     document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
     document.querySelector('#roomFilterChips .chip').classList.add('active');
@@ -929,11 +1273,9 @@ function toggleAutoTotal() {
     const totalInput = document.getElementById('bookingTotal');
     if (auto) {
         totalInput.readOnly = true;
-        totalInput.style.background = 'var(--bg-primary)';
         calculateTotal();
     } else {
         totalInput.readOnly = false;
-        totalInput.style.background = '';
     }
 }
 
@@ -1119,15 +1461,17 @@ function setupLogin() {
             document.getElementById('appLayout').style.display = 'flex';
             updateTopbar(authSession);
 
-            await initRooms();
-            await loadAllData();
-            await updateRoomStatusesFromBookings();
-            startRequestsListener();
-
             if (authSession.role === 'guest') {
                 const ok = await startGuestSession(authSession);
                 if (!ok) return;
             } else {
+                primeNotificationAudio(); // unlock sound on this user click (admin)
+                await initRooms();
+                await loadAllData();
+                await updateRoomStatusesFromBookings();
+                knownAdminRequestIds = new Set(cachedRequests.map(r => r.id));
+                startRequestsListener();
+                updateRequestsBadge();
                 renderDashboard();
             }
 
@@ -1143,6 +1487,11 @@ function setupLogin() {
     });
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
+        if (authSession && authSession.role === 'guest') {
+            if (guestBookingUnsub) { try { guestBookingUnsub(); } catch (e) { } guestBookingUnsub = null; }
+            if (requestsUnsub) { try { requestsUnsub(); } catch (e) { } requestsUnsub = null; }
+            clearGuestSessionData();
+        }
         await Security.logout();
     });
 }
@@ -1172,9 +1521,36 @@ function togglePasswordVisibility() {
 function updateTopbar(session) {
     const right = document.getElementById('topbarRight');
     const userEl = document.getElementById('topbarUser');
+    const titleEl = document.getElementById('topbarTitle');
+    const currentEl = document.getElementById('topbarCurrent');
+    const dateEl = document.getElementById('topbarDate');
+    const roleTagEl = document.getElementById('sidebarRoleTag');
+    const avatarEl = document.getElementById('sidebarAvatar');
+    const sideNameEl = document.getElementById('sidebarUserName');
+    const sideMetaEl = document.getElementById('sidebarUserMeta');
+
+    if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
     if (session) {
         right.style.display = 'flex';
-        userEl.textContent = (session.role === 'admin' ? 'Admin: ' : 'Room: ') + session.username;
+        const isAdmin = session.role === 'admin';
+        const cred = isAdmin ? null : getCredential(session.username);
+        const displayLabel = isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + session.username));
+        if (titleEl) titleEl.textContent = isAdmin ? 'Front Desk' : 'Guest Portal';
+        if (currentEl) currentEl.textContent = isAdmin ? 'Dashboard' : 'My Room';
+        if (roleTagEl) roleTagEl.textContent = isAdmin ? 'Property Console' : 'Guest Portal';
+        if (userEl) userEl.textContent = displayLabel;
+        if (sideNameEl) sideNameEl.textContent = displayLabel;
+        if (sideMetaEl) sideMetaEl.textContent = isAdmin ? 'Staff account' : 'In-room session';
+        if (avatarEl) {
+            if (isAdmin) {
+                avatarEl.textContent = 'AD';
+            } else {
+                const digits = String(session.username || '').replace(/\D+/g, '');
+                avatarEl.textContent = digits ? digits.slice(-3) : 'RM';
+            }
+        }
         applyRoleUI(session);
     } else {
         right.style.display = 'none';
@@ -1197,6 +1573,7 @@ function applyRoleUI(session) {
         if (dashBtn) dashBtn.classList.add('active');
         const dashPage = document.getElementById('page-dashboard');
         if (dashPage) dashPage.classList.add('active');
+        updateRequestsBadge();
     } else {
         staffNav.style.display = 'none';
         guestNav.style.display = '';
@@ -1204,6 +1581,7 @@ function applyRoleUI(session) {
         if (homeBtn) homeBtn.classList.add('active');
         const homePage = document.getElementById('page-guest-home');
         if (homePage) homePage.classList.add('active');
+        updateRequestsBadge();
     }
 }
 
@@ -1234,10 +1612,10 @@ async function loadDevices() {
                     <div class="device-user">${escapeHtml(d.username)}</div>
                     <div class="device-meta">${escapeHtml(d.deviceId)} &bull; ${escapeHtml(d.platform)} &bull; ${escapeHtml(date)}</div>
                 </div>
-                <div>
+                <div class="device-actions">
                     <span class="device-badge ${active ? 'active' : 'inactive'}">${active ? 'Active' : 'Revoked'}</span>
                     ${active && !isOwn
-                        ? `<button class="btn btn-danger btn-sm" onclick="revokeDevice('${escapeHtml(d.sessionId)}')">Revoke</button>`
+                        ? `<button class="btn btn-danger-outline btn-sm" onclick="revokeDevice('${escapeHtml(d.sessionId)}')">Revoke</button>`
                         : ''}
                 </div>
             </div>
@@ -1256,71 +1634,155 @@ async function revokeDevice(sessionId) {
    Guest check-in gate & portal (room users)
    ============================================================================ */
 
-// Finds an active booking for a room username (e.g. room301 -> room 301).
-async function findActiveBookingForUsername(username) {
+// Finds the room and active booking for a room username (room301 -> room 301)
+// using targeted Firestore queries, WITHOUT loading every booking into memory.
+async function findGuestContext(username) {
     const normalized = String(username || '').trim().toLowerCase().replace(/\s+/g, '');
     const m = /^room(\d+)$/.exec(normalized);
     if (!m) return null;
     const roomNumber = m[1];
+
+    let room = null;
     try {
-        await initRooms();
-        await getBookings();
+        const roomSnap = await db.collection('rooms').where('number', '==', String(roomNumber)).get();
+        if (!roomSnap.empty) {
+            const d = roomSnap.docs[0];
+            room = { ...d.data(), id: d.id };
+        }
     } catch (e) {
-        console.warn('Could not load rooms/bookings for check-in gate', e);
+        console.warn('Could not query room for check-in gate', e);
     }
-    const room = cachedRooms.find(r => String(r.number) === String(roomNumber));
+    if (!room) {
+        // Fallback for rooms whose number is stored in another format.
+        try {
+            await initRooms({ skipDedupe: true });
+            room = cachedRooms.find(r => String(r.number) === String(roomNumber)) || null;
+        } catch (e) {
+            console.warn('Could not load rooms for check-in gate', e);
+        }
+    }
     if (!room) return null;
-    const today = getToday();
-    const booking = cachedBookings.find(b =>
-        b.roomId === room.id &&
-        b.status !== 'Cancelled' &&
-        b.status !== 'Checked-Out' &&
-        today >= b.checkIn &&
-        today <= b.checkOut
-    );
-    return booking || null;
+
+    let booking = null;
+    try {
+        const snap = await db.collection('bookings').where('roomId', '==', room.id).get();
+        const today = getToday();
+        booking = snap.docs.map(d => d.data()).find(b =>
+            b.status !== 'Cancelled' &&
+            b.status !== 'Checked-Out' &&
+            today >= b.checkIn &&
+            today <= b.checkOut
+        ) || null;
+    } catch (e) {
+        console.warn('Could not query bookings for check-in gate', e);
+    }
+    return { room, booking };
 }
 
+// Used by the login gate. Kept as a small wrapper for compatibility.
+async function findActiveBookingForUsername(username) {
+    const ctx = await findGuestContext(username);
+    return ctx ? ctx.booking : null;
+}
+
+// Guest session loads ONLY this booking's room, linked guests and requests.
+// Older stays in the same room are never downloaded into the guest browser.
 async function startGuestSession(session) {
-    const booking = await findActiveBookingForUsername(session.username);
-    if (!booking) {
+    guestEnding = false;
+    const ctx = await findGuestContext(session.username);
+    if (!ctx || !ctx.booking) {
+        clearGuestSessionData();
         Security.logout(GUEST_LOGOUT_TEXT);
         return false;
     }
-    guestBooking = booking;
-    guestRoom = cachedRooms.find(r => r.id === booking.roomId) || null;
+
+    guestBooking = ctx.booking;
+    guestRoom = ctx.room;
+    cachedRooms = [guestRoom];
+    cachedBookings = [guestBooking];
+    cachedCheckouts = [];
+
+    const guestIds = guestBooking.guestIds || (guestBooking.guestId ? [guestBooking.guestId] : []);
+    try {
+        await getGuestsForBooking(guestIds);
+    } catch (e) {
+        console.warn('Could not load guests for this booking', e);
+        cachedGuests = [];
+    }
+    try {
+        await getRequestsForBooking(guestBooking.id);
+    } catch (e) {
+        console.warn('Could not load requests for this booking', e);
+        cachedRequests = [];
+    }
+
     applyRoleUI(session);
     renderGuestHome();
     renderGuestRequests();
     watchGuestSession(session);
-    startGuestWatchdog();
+    watchGuestBooking();
+    startRequestsListener();
     return true;
 }
 
-// Primary auto-logout: listen to this session doc; logout when revoked.
+// Auto-logout: listen to this session doc; logout when revoked (e.g. checkout).
 function watchGuestSession(session) {
     if (guestSessionUnsub) { try { guestSessionUnsub(); } catch (e) { } }
     guestSessionUnsub = Security.watchSession(session.sessionId, function () {
-        Security.logout(GUEST_LOGOUT_TEXT);
+        endGuestSession();
     });
 }
 
-// Backup check: periodically confirm the booking is still active.
-function startGuestWatchdog() {
-    if (guestCheckInterval) clearInterval(guestCheckInterval);
-    guestCheckInterval = setInterval(async () => {
-        if (!guestBooking) return;
-        try {
-            const snap = await db.collection('bookings').doc(guestBooking.id).get();
-            if (snap.exists) {
-                const b = snap.data();
-                if (b.status === 'Checked-Out' || b.status === 'Cancelled') {
-                    clearInterval(guestCheckInterval);
-                    Security.logout(GUEST_LOGOUT_TEXT);
-                }
-            }
-        } catch (e) { /* ignore transient errors */ }
-    }, 10000);
+// Live stay sync: listen to the guest's own booking. Date changes / extensions
+// update the portal instantly; Checked-Out / Cancelled / removal ends the session.
+function watchGuestBooking() {
+    if (guestBookingUnsub) { try { guestBookingUnsub(); } catch (e) { } }
+    if (!guestBooking) return;
+    const bookingId = guestBooking.id;
+    try {
+        guestBookingUnsub = db.collection('bookings').doc(bookingId).onSnapshot(doc => {
+            if (!authSession || authSession.role !== 'guest' || !guestBooking || guestBooking.id !== bookingId) return;
+            if (!doc.exists) { endGuestSession(); return; }
+            const b = doc.data();
+            const today = getToday();
+            const active = b.status !== 'Cancelled' && b.status !== 'Checked-Out' &&
+                today >= b.checkIn && today <= b.checkOut;
+            if (!active) { endGuestSession(); return; }
+            if (guestRoom && b.roomId !== guestRoom.id) { endGuestSession(); return; }
+            guestBooking = b;
+            cachedBookings = [b];
+            renderGuestHome();
+        }, () => { /* ignore transient listener errors */ });
+    } catch (e) { /* ignore */ }
+}
+
+// Wipe everything that belonged to this guest from memory, then sign out.
+// The admin database records are never touched.
+function clearGuestSessionData() {
+    guestBooking = null;
+    guestRoom = null;
+    cachedRooms = [];
+    cachedGuests = [];
+    cachedBookings = [];
+    cachedCheckouts = [];
+    cachedRequests = [];
+    currentComplaintCategory = null;
+    currentComplaintImage = null;
+    const checkoutModal = document.getElementById('checkoutModal');
+    if (checkoutModal) checkoutModal.classList.remove('active');
+    const complaintModal = document.getElementById('complaintModal');
+    if (complaintModal) complaintModal.classList.remove('active');
+}
+
+function endGuestSession() {
+    if (guestEnding) return;
+    guestEnding = true;
+    if (guestBookingUnsub) { try { guestBookingUnsub(); } catch (e) { } guestBookingUnsub = null; }
+    if (requestsUnsub) { try { requestsUnsub(); } catch (e) { } requestsUnsub = null; }
+    if (guestSessionUnsub) { try { guestSessionUnsub(); } catch (e) { } guestSessionUnsub = null; }
+    if (guestCheckInterval) { clearInterval(guestCheckInterval); guestCheckInterval = null; }
+    clearGuestSessionData();
+    Security.logout(GUEST_LOGOUT_TEXT);
 }
 
 function renderGuestHome() {
@@ -1352,17 +1814,99 @@ function renderGuestHome() {
         </div>
         <div class="guest-detail-row">
             <div class="guest-detail-label">Price / Night</div>
-            <div class="guest-detail-value">${formatCurrency(guestRoom.pricePerNight)}</div>
+            <div class="guest-detail-value">${Number(guestRoom.pricePerNight) > 0 ? formatRs(guestRoom.pricePerNight) : 'Included'}</div>
         </div>
         <div class="guest-detail-row">
             <div class="guest-detail-label">Reference</div>
             <div class="guest-detail-value">${escapeHtml(guestBooking.reference || '-')}</div>
         </div>
         <div class="guest-detail-row">
+            <div class="guest-detail-label">Check-in Time</div>
+            <div class="guest-detail-value">${escapeHtml(formatTime12(guestBooking.checkInTime || '') || '-')}</div>
+        </div>
+        <div class="guest-detail-row">
+            <div class="guest-detail-label">Check-out Time</div>
+            <div class="guest-detail-value">${escapeHtml(formatTime12(guestBooking.checkOutTime || '') || '-')}</div>
+        </div>
+        <div class="guest-detail-row">
             <div class="guest-detail-label">Guest(s)</div>
             <div class="guest-detail-value">${guests.length ? guests.map(g => escapeHtml(g.name)).join(', ') : '-'}</div>
         </div>
     `;
+
+    renderGuestBill();
+    renderGuestMyDetails();
+}
+
+// Bill summary card (computed from the booking's existing fields).
+function renderGuestBill() {
+    const el = document.getElementById('guestBillDetails');
+    if (!el || !guestBooking) return;
+    const nights = Math.max(0, calculateNights(guestBooking.checkIn, guestBooking.checkOut) || 0);
+    const price = Number(guestBooking.pricePerNight) || 0;
+    const total = Number(guestBooking.totalPrice) || 0;
+    const advance = Number(guestBooking.advancePaid) || 0;
+    const balance = Math.max(0, total - advance);
+
+    const row = (label, value, cls = '') => `
+        <div class="guest-detail-row bill-row">
+            <div class="guest-detail-label">${label}</div>
+            <div class="guest-detail-value ${cls}">${value}</div>
+        </div>`;
+
+    const balanceText = total > 0 ? (balance <= 0 ? 'Paid' : formatRs(balance)) : '—';
+    const balanceCls = total > 0 ? (balance <= 0 ? 'bill-paid' : 'bill-due') : '';
+
+    el.innerHTML =
+        row('Nights', String(nights)) +
+        row('Price / Night', price > 0 ? formatRs(price) : '—') +
+        row('Total', total > 0 ? formatRs(total) : 'Not set') +
+        row('Advance Paid', formatRs(advance)) +
+        `<div class="guest-detail-row bill-row bill-balance">
+            <div class="guest-detail-label">Balance Due</div>
+            <div class="guest-detail-value ${balanceCls}">${balanceText}</div>
+        </div>`;
+}
+
+// "My Details": everything recorded for the guests on this booking, including
+// Aadhaar and signature photos. Only this booking's guests are in memory.
+function renderGuestMyDetails() {
+    const el = document.getElementById('guestMyDetails');
+    if (!el || !guestBooking) return;
+    const guestIds = guestBooking.guestIds || (guestBooking.guestId ? [guestBooking.guestId] : []);
+    const guests = guestIds.map(gid => cachedGuests.find(g => g.id === gid)).filter(Boolean);
+    if (guests.length === 0) {
+        el.innerHTML = '<div class="empty-state">No guest details recorded for this stay yet.</div>';
+        return;
+    }
+
+    const photoBox = (src, label) => `
+        <div class="self-photo-box">
+            <div class="photo-label">${label}</div>
+            ${src
+                ? `<img src="${escapeHtml(src)}" alt="${label}" onclick="openImageLightbox(this.src)" title="Tap to view full size">`
+                : '<div class="no-photo">Not provided</div>'}
+        </div>`;
+
+    el.innerHTML = guests.map((g, idx) => `
+        <div class="guest-self-card">
+            <div class="guest-self-head">
+                <span class="guest-self-name">${escapeHtml(g.name || 'Guest')}</span>
+                ${idx === 0 ? '<span class="guest-self-tag">Primary Guest</span>' : ''}
+            </div>
+            <div class="guest-self-grid">
+                <div class="guest-self-field"><span class="guest-self-label">Phone</span><span class="guest-self-value">${escapeHtml(g.phone || '-')}</span></div>
+                <div class="guest-self-field"><span class="guest-self-label">Email</span><span class="guest-self-value">${escapeHtml(g.email || '-')}</span></div>
+                <div class="guest-self-field"><span class="guest-self-label">Serial No (ID Number)</span><span class="guest-self-value">${escapeHtml(g.serialNo || '-')}</span></div>
+                <div class="guest-self-field"><span class="guest-self-label">Notes</span><span class="guest-self-value">${escapeHtml(g.notes || '-')}</span></div>
+            </div>
+            <div class="guest-self-photos">
+                ${photoBox(g.aadharFront, 'Aadhaar Front')}
+                ${photoBox(g.aadharBack, 'Aadhaar Back')}
+                ${photoBox(g.signature, 'Signature')}
+            </div>
+        </div>
+    `).join('');
 }
 
 function requestTypeLabel(type) {
@@ -1374,20 +1918,26 @@ function complaintCategoryLabel(category) {
     return c ? c.label : (category || 'Other');
 }
 
-// Human label for any request row (complaints show their category).
+// Human label for any request row (complaints show their category). Plain text only.
 function requestDisplayLabel(r) {
     if (r.type === 'complaint') {
-        const c = COMPLAINT_CATEGORIES[r.category];
-        return 'Complaint \u2014 ' + (c ? (c.icon + ' ' + c.label) : complaintCategoryLabel(r.category));
+        return 'Complaint \u2014 ' + complaintCategoryLabel(r.category);
     }
     return requestTypeLabel(r.type);
 }
 
-// Note + optional photo attached to a request (used by guest and admin lists).
+// Notes, ETA, preferred check-out time and optional photo attached to a request
+// (used by both guest and admin lists).
 function requestDetailsHtml(r) {
     let html = '';
+    if (r.type === 'checkout' && r.checkoutTime) {
+        html += `<div class="request-meta-line">Preferred check-out time: <strong>${escapeHtml(formatTime12(r.checkoutTime))}</strong></div>`;
+    }
     if (r.note) {
         html += `<div class="request-note">${escapeHtml(r.note)}</div>`;
+    }
+    if (r.staffNote) {
+        html += `<div class="request-staff-note"><span class="request-staff-label">Front desk:</span> ${escapeHtml(r.staffNote)}</div>`;
     }
     if (r.image) {
         html += `<img class="request-thumb" src="${escapeHtml(r.image)}" alt="Complaint photo" onclick="openImageLightbox(this.src)">`;
@@ -1596,15 +2146,6 @@ async function submitServiceRequest(type) {
     if (isSaving) return;
     isSaving = true;
     try {
-        if (type === 'checkout') {
-            const existing = cachedRequests.find(r =>
-                r.bookingId === guestBooking.id && r.type === 'checkout' && r.status === 'pending'
-            );
-            if (existing) {
-                showToast('Check-out already requested', 'info');
-                return;
-            }
-        }
         const req = {
             id: generateId(),
             roomNumber: guestRoom.number,
@@ -1627,11 +2168,87 @@ async function submitServiceRequest(type) {
     }
 }
 
+/* ---------- Guest check-out request modal (preferred time + note) ---------- */
+
+function openCheckoutModal() {
+    if (!guestBooking || !guestRoom || !authSession) return;
+    const existing = cachedRequests.find(r =>
+        r.bookingId === guestBooking.id && r.type === 'checkout' && r.status === 'pending'
+    );
+    if (existing) {
+        showToast('Check-out already requested', 'info');
+        return;
+    }
+    const standard = guestBooking.checkOutTime || '11:00';
+    const timeEl = document.getElementById('checkoutPreferredTime');
+    const noteEl = document.getElementById('checkoutNote');
+    if (timeEl) timeEl.value = standard;
+    if (noteEl) noteEl.value = '';
+    const hint = document.getElementById('checkoutStandardHint');
+    if (hint) hint.textContent = 'Standard check-out time for this booking is ' + formatTime12(standard) + '. You can choose a different preferred time.';
+    document.getElementById('checkoutModal').classList.add('active');
+}
+
+function closeCheckoutModal() {
+    document.getElementById('checkoutModal').classList.remove('active');
+}
+
+async function submitCheckoutRequest(event) {
+    event.preventDefault();
+    if (!guestBooking || !guestRoom || !authSession) return;
+    if (isSaving) return;
+
+    const existing = cachedRequests.find(r =>
+        r.bookingId === guestBooking.id && r.type === 'checkout' && r.status === 'pending'
+    );
+    if (existing) {
+        closeCheckoutModal();
+        showToast('Check-out already requested', 'info');
+        return;
+    }
+
+    const timeEl = document.getElementById('checkoutPreferredTime');
+    const noteEl = document.getElementById('checkoutNote');
+    const preferredTime = (timeEl && timeEl.value) || guestBooking.checkOutTime || '11:00';
+    const note = (noteEl && noteEl.value || '').trim();
+
+    isSaving = true;
+    const btn = document.getElementById('checkoutSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Requesting...'; }
+    try {
+        const req = {
+            id: generateId(),
+            roomNumber: guestRoom.number,
+            roomId: guestRoom.id,
+            bookingId: guestBooking.id,
+            username: authSession.username,
+            type: 'checkout',
+            checkoutTime: preferredTime,
+            note: note,
+            status: 'pending',
+            createdAt: new Date().toISOString()
+        };
+        await createRequest(req);
+        showToast('Check-out requested');
+        closeCheckoutModal();
+        renderGuestRequests();
+    } catch (err) {
+        console.error('Checkout request error', err);
+        showToast('Could not send check-out request', 'error');
+    } finally {
+        isSaving = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Request Check-out'; }
+    }
+}
+
+/* ---------- Guest requests list (cancel pending requests) ---------- */
+
 function renderGuestRequests() {
     const container = document.getElementById('guestRequestsContainer');
-    if (!container || !authSession) return;
+    if (!container || !authSession || !guestBooking) return;
+    // Only requests for THIS booking are ever shown to a guest.
     const mine = cachedRequests
-        .filter(r => r.username === authSession.username || (guestBooking && r.bookingId === guestBooking.id))
+        .filter(r => r.bookingId === guestBooking.id)
         // Completed complaints disappear (their photo has been deleted)
         .filter(r => !(r.type === 'complaint' && r.status === 'done'))
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -1640,65 +2257,146 @@ function renderGuestRequests() {
         return;
     }
     container.innerHTML = mine.map(r => `
-        <div class="device-item request-item">
+        <div class="device-item request-item${r.type === 'complaint' ? ' complaint' : ''}">
             <div class="device-info request-item-info">
-                <div class="device-user">${escapeHtml(requestDisplayLabel(r))}</div>
-                <div class="device-meta">${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
+                <div class="device-user">${requestIconHtml(r)}<span>${escapeHtml(requestDisplayLabel(r))}</span></div>
+                <div class="device-meta">${escapeHtml(formatRequestTime(r.createdAt))}</div>
                 ${requestDetailsHtml(r)}
             </div>
-            <span class="req-badge ${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
+            <div class="request-actions guest-request-actions">
+                <span class="req-badge ${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
+                ${r.status === 'pending'
+                    ? `<button class="btn btn-secondary btn-sm" onclick="cancelGuestRequest('${escapeHtml(r.id)}')">Cancel</button>`
+                    : ''}
+            </div>
         </div>
     `).join('');
+}
+
+async function cancelGuestRequest(requestId) {
+    const r = cachedRequests.find(x => x.id === requestId && guestBooking && x.bookingId === guestBooking.id);
+    if (!r) return;
+    const label = r.type === 'complaint' ? 'complaint' : requestTypeLabel(r.type).toLowerCase();
+    const message = 'Cancel this ' + label + ' request?' + (r.type === 'complaint' ? ' Its photo will also be deleted.' : '');
+    if (!(await showConfirmDialog(message))) return;
+    try {
+        await deleteRequestData(requestId);
+        showToast('Request cancelled');
+        renderGuestRequests();
+    } catch (err) {
+        console.error('Cancel request error', err);
+        showToast('Could not cancel request', 'error');
+    }
 }
 
 /* ============================================================================
    Admin requests channel
    ============================================================================ */
 
+// Completed complaints (photo already deleted) live in the Archive tab.
+function getRequestBucket(r) {
+    if (r.type === 'complaint' && r.status === 'done') return 'archive';
+    return r.status;
+}
+
+function setRequestsTab(tab) {
+    currentRequestsTab = tab;
+    renderAdminRequests();
+}
+
 async function loadRequests() {
     if (!authSession || authSession.role !== 'admin') return;
-    try { await getRequests(); } catch (e) { console.warn('Could not load requests', e); }
+    try {
+        const snapshot = await db.collection('requests').get();
+        cachedRequests = snapshot.docs.map(doc => doc.data());
+    } catch (e) {
+        console.warn('Could not load requests', e);
+    }
     renderAdminRequests();
+    updateRequestsBadge();
+    renderReports();
 }
 
 function renderAdminRequests() {
     const container = document.getElementById('requestsContainer');
     if (!container) return;
-    // Completed complaints disappear (photo deleted to free storage);
-    // other requests stay listed. Open requests first, then done — newest first.
+
+    // Counts per tab. "All" = every non-archived request; Archive = done complaints.
+    const counts = { all: 0, pending: 0, confirmed: 0, done: 0, archive: 0 };
+    cachedRequests.forEach(r => {
+        const bucket = getRequestBucket(r);
+        if (bucket === 'archive') {
+            counts.archive++;
+        } else {
+            counts.all++;
+            if (counts[bucket] !== undefined) counts[bucket]++;
+        }
+    });
+    ['all', 'pending', 'confirmed', 'done', 'archive'].forEach(k => {
+        const el = document.getElementById('reqCount-' + k);
+        if (el) el.textContent = String(counts[k] || 0);
+    });
+    document.querySelectorAll('#requestTabs .booking-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.reqTab === currentRequestsTab);
+    });
+
     const rank = { pending: 0, confirmed: 1, done: 2 };
     const list = cachedRequests
-        .filter(r => !(r.type === 'complaint' && r.status === 'done'))
+        .filter(r => {
+            const bucket = getRequestBucket(r);
+            if (currentRequestsTab === 'all') return bucket !== 'archive';
+            if (currentRequestsTab === 'archive') return bucket === 'archive';
+            return bucket === currentRequestsTab;
+        })
         .sort((a, b) => {
+            if (currentRequestsTab === 'archive') {
+                return new Date(b.resolvedAt || b.createdAt) - new Date(a.resolvedAt || a.createdAt);
+            }
             const ra = rank[a.status] ?? 3;
             const rb = rank[b.status] ?? 3;
             if (ra !== rb) return ra - rb;
             return new Date(b.createdAt) - new Date(a.createdAt);
         });
+
     if (list.length === 0) {
-        container.innerHTML = '<div class="empty-state">No requests yet.</div>';
+        const emptyMsgs = {
+            all: 'No open requests yet.',
+            pending: 'No pending requests. All caught up!',
+            confirmed: 'No confirmed requests waiting to be completed.',
+            done: 'No completed requests waiting to be deleted.',
+            archive: 'No archived complaints yet.'
+        };
+        container.innerHTML = `<div class="empty-state">${emptyMsgs[currentRequestsTab] || 'No requests yet.'}</div>`;
         return;
     }
+
     container.innerHTML = list.map(r => {
-        const isCheckout = r.type === 'checkout';
+        const bucket = getRequestBucket(r);
         const isComplaint = r.type === 'complaint';
-        const isDone = r.status === 'done';
         let actions = '';
-        if (!isDone && !isCheckout) {
-            if (r.status === 'pending') {
-                actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
+        if (bucket === 'archive') {
+            // Photo is already gone; admin can now delete the archived text record.
+            actions += `<button class="btn btn-danger btn-sm" onclick="deleteRequestPermanently('${escapeHtml(r.id)}')">Delete</button>`;
+        } else if (r.status === 'done') {
+            actions += `<button class="btn btn-danger btn-sm" onclick="deleteRequestPermanently('${escapeHtml(r.id)}')">Delete</button>`;
+        } else if (r.status === 'pending') {
+            actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
+            // Complaints can be completed straight from pending too.
+            if (isComplaint) {
+                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Confirm Done</button>`;
             }
-            // Complaints can be completed straight from pending or after Confirm.
-            // Service requests get Mark Done once confirmed.
-            if (isComplaint || r.status === 'confirmed') {
-                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">${isComplaint ? 'Confirm Done' : 'Mark Done'}</button>`;
+        } else if (r.status === 'confirmed') {
+            if (isComplaint) {
+                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Confirm Done</button>`;
+            } else {
+                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Mark Done</button>`;
             }
         }
         return `
-            <div class="device-item request-item${r.type === 'complaint' ? ' complaint' : ''}">
+            <div class="device-item request-item${isComplaint ? ' complaint' : ''}">
                 <div class="device-info request-item-info">
-                    <div class="device-user">Room ${escapeHtml(r.roomNumber)} &mdash; ${escapeHtml(requestDisplayLabel(r))}</div>
-                    <div class="device-meta">${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
+                    <div class="device-user"><span class="req-room-chip">Rm ${escapeHtml(r.roomNumber)}</span>${requestIconHtml(r)}<span>${escapeHtml(requestDisplayLabel(r))}</span></div>
+                    <div class="device-meta">${escapeHtml(formatRequestTime(r.createdAt))}</div>
                     ${requestDetailsHtml(r)}
                 </div>
                 <div class="request-actions">
@@ -1709,28 +2407,77 @@ function renderAdminRequests() {
     }).join('');
 }
 
+/* ---------- Admin: confirm with optional ETA / note for guest ---------- */
+
+function openConfirmRequestModal(r) {
+    pendingConfirmRequestId = r.id;
+    const summary = document.getElementById('confirmRequestSummary');
+    if (summary) {
+        summary.innerHTML = `<strong>Room ${escapeHtml(r.roomNumber)}</strong> &mdash; ${escapeHtml(requestDisplayLabel(r))}`;
+    }
+    const note = document.getElementById('confirmRequestNote');
+    if (note) note.value = r.staffNote || '';
+    document.querySelectorAll('#etaChips .chip').forEach(c => c.classList.remove('active'));
+    document.getElementById('confirmRequestModal').classList.add('active');
+    if (note) setTimeout(() => note.focus(), 50);
+}
+
+function closeConfirmRequestModal() {
+    document.getElementById('confirmRequestModal').classList.remove('active');
+    pendingConfirmRequestId = null;
+}
+
+function selectEtaChip(btn) {
+    const note = document.getElementById('confirmRequestNote');
+    if (!btn || !note) return;
+    note.value = btn.dataset.note || '';
+    document.querySelectorAll('#etaChips .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    note.focus();
+}
+
+async function submitConfirmRequest() {
+    const r = cachedRequests.find(x => x.id === pendingConfirmRequestId);
+    if (!r) { closeConfirmRequestModal(); return; }
+    const noteEl = document.getElementById('confirmRequestNote');
+    const staffNote = (noteEl && noteEl.value || '').trim();
+    const btn = document.getElementById('confirmRequestSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Confirming...'; }
+    try {
+        await updateRequestStatus(r.id, 'confirmed', staffNote);
+        closeConfirmRequestModal();
+        showToast(r.type === 'complaint' ? 'Complaint acknowledged' : 'Request confirmed');
+        await loadRequests();
+    } catch (err) {
+        console.error('Confirm request error', err);
+        showToast('Could not confirm request', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Confirm Request'; }
+    }
+}
+
 async function confirmRequest(requestId) {
     const r = cachedRequests.find(x => x.id === requestId);
     if (!r) return;
     if (r.type === 'checkout') {
         if (!(await showConfirmDialog('Confirm check-out for Room ' + r.roomNumber + '? The guest will be signed out immediately.'))) return;
         await confirmCheckoutRequest(r);
-    } else {
-        await updateRequestStatus(requestId, 'confirmed');
-        showToast(r.type === 'complaint' ? 'Complaint acknowledged' : 'Request confirmed');
+        await loadRequests();
+        return;
     }
-    await loadRequests();
+    // Service requests and complaints: choose an optional ETA / note first.
+    openConfirmRequestModal(r);
 }
 
 async function completeRequest(requestId) {
     const r = cachedRequests.find(x => x.id === requestId);
     if (!r) return;
     if (r.type === 'complaint') {
-        const ok = await showConfirmDialog('Confirm this complaint is done? Its photo will be deleted to save storage and the complaint will be removed from the list.');
+        const ok = await showConfirmDialog('Confirm this complaint is done? Its photo will be deleted to save storage and the complaint will move to Archive, where you can also delete the record permanently.');
         if (!ok) return;
         try {
             await completeComplaintData(requestId);
-            showToast('Complaint completed — photo deleted');
+            showToast('Complaint completed — photo deleted; moved to Archive');
         } catch (err) {
             console.error('Complaint completion error', err);
             showToast('Could not complete complaint', 'error');
@@ -1739,9 +2486,31 @@ async function completeRequest(requestId) {
         await loadRequests();
         return;
     }
-    await updateRequestStatus(requestId, 'done');
-    showToast('Request completed');
+    try {
+        await updateRequestStatus(requestId, 'done');
+        showToast('Request completed — ready to delete');
+    } catch (err) {
+        console.error('Complete request error', err);
+        showToast('Could not complete request', 'error');
+        return;
+    }
     await loadRequests();
+}
+
+async function deleteRequestPermanently(requestId) {
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (!r) return;
+    const isArchive = getRequestBucket(r) === 'archive';
+    const label = isArchive ? 'this archived complaint' : 'this completed request';
+    if (!(await showConfirmDialog('Permanently delete ' + label + '? This cannot be undone.'))) return;
+    try {
+        await deleteRequestData(requestId);
+        showToast('Request deleted');
+        await loadRequests();
+    } catch (err) {
+        console.error('Delete request error', err);
+        showToast('Could not delete request', 'error');
+    }
 }
 
 async function confirmCheckoutRequest(r) {

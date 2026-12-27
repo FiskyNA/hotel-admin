@@ -31,7 +31,7 @@ function calculateNights(checkIn, checkOut) {
 
 function formatCurrency(amount) {
     if (!amount || amount === 0) return 'Open';
-    return 'Rs. ' + amount.toLocaleString('en-IN');
+    return '\u20B9' + amount.toLocaleString('en-IN');
 }
 
 function escapeHtml(text) {

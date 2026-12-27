@@ -3,105 +3,194 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hotel Admin - Staff Dashboard</title>
+    <meta name="theme-color" content="#f5f6f8">
+    <title>Hotel Admin — Operations &amp; Guest Portal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 </head>
 <body>
-    <!-- Login Screen (shown until authenticated) -->
+    <!-- Login Screen (split-screen architectural layout) -->
     <div id="loginScreen" class="login-screen active">
-        <div class="login-card">
-            <div class="login-brand">
-                <span class="logo-icon">&#127976;</span>
-                <div>
-                    <div class="login-title">Hotel Admin</div>
-                    <div class="login-subtitle">Secure Staff Login</div>
-                </div>
-            </div>
-            <div id="loginInfo" class="login-info" style="display:none;"></div>
-            <form id="loginForm" class="login-form" autocomplete="on">
-                <div class="form-group">
-                    <label for="loginUsername">Room ID / Admin ID</label>
-                    <input type="text" id="loginUsername" placeholder="e.g. room301 or admin" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
-                </div>
-                <div class="form-group">
-                    <label for="loginPassword">Password</label>
-                    <div class="password-field">
-                        <input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
-                        <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password" onclick="togglePasswordVisibility()">
-                            <svg id="eyeOpenIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                            <svg id="eyeOffIcon" style="display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                        </button>
+        <div class="login-shell">
+            <aside class="login-aside" aria-hidden="true">
+                <div class="login-aside-pattern"></div>
+                <div class="login-aside-top">
+                    <div class="brand-mark brand-mark--light">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20V8a8 8 0 0 1 16 0v12"></path>
+                            <path d="M8 20v-7a4 4 0 0 1 8 0v7"></path>
+                            <path d="M2 20h20"></path>
+                        </svg>
+                    </div>
+                    <div class="login-aside-brand">
+                        <span class="login-aside-name">Hotel Admin</span>
+                        <span class="login-aside-tag">Property Console</span>
                     </div>
                 </div>
-                <div id="loginError" class="login-error"></div>
-                <button type="submit" class="btn btn-primary login-btn" id="loginBtn">Sign In</button>
-            </form>
+                <div class="login-aside-body">
+                    <h2 class="login-aside-heading">Calm, organized control for front desk and guest stays.</h2>
+                    <p class="login-aside-copy">Manage room inventory, guest records, live service requests, and in-room check-outs from one fast workspace.</p>
+                </div>
+                <div class="login-aside-specs">
+                    <div class="login-spec">
+                        <span class="login-spec-value">17 Rooms</span>
+                        <span class="login-spec-label">3 Floors</span>
+                    </div>
+                    <div class="login-spec">
+                        <span class="login-spec-value">Real-time</span>
+                        <span class="login-spec-label">Request Desk</span>
+                    </div>
+                    <div class="login-spec">
+                        <span class="login-spec-value">AES-GCM</span>
+                        <span class="login-spec-label">ID Protection</span>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="login-main">
+                <div class="login-card">
+                    <div class="login-mobile-brand">
+                        <div class="brand-mark">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 20V8a8 8 0 0 1 16 0v12"></path>
+                                <path d="M8 20v-7a4 4 0 0 1 8 0v7"></path>
+                                <path d="M2 20h20"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="login-title">Hotel Admin</div>
+                            <div class="login-subtitle">Property Console</div>
+                        </div>
+                    </div>
+
+                    <div class="login-header">
+                        <h1>Sign in</h1>
+                        <p>Enter your staff account or assigned room credentials.</p>
+                    </div>
+
+                    <div id="loginInfo" class="login-info" style="display:none;"></div>
+
+                    <form id="loginForm" class="login-form" autocomplete="on">
+                        <div class="form-group">
+                            <label for="loginUsername">Room ID or Admin ID</label>
+                            <input type="text" id="loginUsername" placeholder="e.g. room301 or admin" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+                        </div>
+                        <div class="form-group">
+                            <label for="loginPassword">Password</label>
+                            <div class="password-field">
+                                <input type="password" id="loginPassword" placeholder="Enter your password" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+                                <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password" onclick="togglePasswordVisibility()">
+                                    <svg id="eyeOpenIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                    <svg id="eyeOffIcon" style="display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="loginError" class="login-error" role="alert"></div>
+                        <button type="submit" class="btn btn-primary login-btn" id="loginBtn">Sign In</button>
+                    </form>
+
+                    <p class="login-footnote">Sessions are device-bound and revoked automatically on check-out.</p>
+                </div>
+            </section>
         </div>
     </div>
 
     <div class="layout" id="appLayout" style="display:none;">
-        <!-- Sidebar Overlay -->
+        <!-- Sidebar Overlay (mobile) -->
         <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
 
         <!-- Sidebar -->
-        <aside class="sidebar" id="sidebar">
+        <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
             <div class="sidebar-header">
                 <div class="sidebar-logo">
-                    <span class="logo-icon">&#127976;</span>
-                    <div>
+                    <div class="brand-mark">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20V8a8 8 0 0 1 16 0v12"></path>
+                            <path d="M8 20v-7a4 4 0 0 1 8 0v7"></path>
+                            <path d="M2 20h20"></path>
+                        </svg>
+                    </div>
+                    <div class="sidebar-brand-text">
                         <div class="logo-title">Hotel Admin</div>
-                        <div class="logo-subtitle">Staff dashboard</div>
+                        <div class="logo-subtitle" id="sidebarRoleTag">Property Console</div>
                     </div>
                 </div>
             </div>
+
             <nav class="sidebar-nav" id="staffNav">
-                <div class="nav-label">Main</div>
+                <div class="nav-label">Operations</div>
                 <button class="nav-item active" data-page="dashboard">
-                    <span class="nav-icon">&#9632;</span>
-                    Dashboard
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                    <span>Dashboard</span>
                 </button>
                 <button class="nav-item" data-page="guests">
-                    <span class="nav-icon">&#128101;</span>
-                    Guests
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    <span>Guests</span>
                 </button>
                 <button class="nav-item" data-page="bookings">
-                    <span class="nav-icon">&#128197;</span>
-                    Bookings
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    <span>Bookings</span>
                 </button>
                 <button class="nav-item" data-page="requests" id="navRequests">
-                    <span class="nav-icon">&#128276;</span>
-                    Requests
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>Requests</span>
+                    <span class="nav-badge" id="navRequestsBadge" style="display:none;">0</span>
                 </button>
+                <div class="nav-label nav-label--spaced">Security</div>
                 <button class="nav-item" data-page="devices" id="navDevices">
-                    <span class="nav-icon">&#128187;</span>
-                    Devices
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                    <span>Devices</span>
                 </button>
             </nav>
+
             <nav class="sidebar-nav" id="guestNav" style="display:none;">
-                <div class="nav-label">My Stay</div>
+                <div class="nav-label">Your Stay</div>
                 <button class="nav-item active" data-page="guest-home">
-                    <span class="nav-icon">&#127968;</span>
-                    My Room
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 10v10h14V10"></path><path d="M9 20v-6h6v6"></path></svg>
+                    <span>My Room</span>
                 </button>
                 <button class="nav-item" data-page="guest-requests">
-                    <span class="nav-icon">&#128276;</span>
-                    My Requests
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>My Requests</span>
                 </button>
             </nav>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-user">
+                    <div class="sidebar-avatar" id="sidebarAvatar">AD</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="sidebarUserName">Administrator</div>
+                        <div class="sidebar-user-meta" id="sidebarUserMeta">Front Desk</div>
+                    </div>
+                </div>
+            </div>
         </aside>
 
         <!-- Main Content -->
         <main class="main-content">
             <header class="topbar">
-                <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+                <div class="topbar-left">
+                    <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open menu">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+                    </button>
+                    <div class="topbar-breadcrumb">
+                        <span class="topbar-section" id="topbarTitle">Front Desk</span>
+                        <span class="topbar-sep" aria-hidden="true">/</span>
+                        <span class="topbar-current" id="topbarCurrent">Dashboard</span>
+                    </div>
+                </div>
                 <div class="topbar-right" id="topbarRight" style="display:none;">
-                    <span id="topbarUser" style="font-size:13px;color:var(--text-secondary);margin-right:12px;"></span>
-                    <button class="btn btn-secondary" id="logoutBtn" style="padding:8px 16px;font-size:13px;">Sign Out</button>
+                    <span class="topbar-date" id="topbarDate"></span>
+                    <span class="topbar-divider" aria-hidden="true"></span>
+                    <span class="topbar-user" id="topbarUser"></span>
+                    <button class="btn btn-secondary btn-sm" id="logoutBtn">
+                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        <span>Sign out</span>
+                    </button>
                 </div>
             </header>
 
@@ -110,69 +199,107 @@
                 <div class="page-header">
                     <div>
                         <h1>Dashboard</h1>
-                        <p>Hotel operations at a glance.</p>
+                        <p>Live room rack, arrivals, revenue snapshot, and recent bookings.</p>
+                    </div>
+                    <div class="page-header-actions">
+                        <button class="btn btn-secondary" onclick="openGuestModal()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
+                            <span>New Guest</span>
+                        </button>
+                        <button class="btn btn-primary" onclick="openBookingModal()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            <span>New Booking</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Stats Cards -->
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Total Guests</span>
-                            <span class="stat-icon">&#128101;</span>
+                <!-- Unified KPI Strip -->
+                <section class="kpi-strip" aria-label="Key metrics">
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Total Guests</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                         </div>
-                        <div class="stat-value" id="statTotalGuests">0</div>
+                        <div class="kpi-value" id="statTotalGuests">0</div>
+                        <div class="kpi-meta" id="statTotalGuestsMeta">Registered profiles</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Active Bookings</span>
-                            <span class="stat-icon">&#128197;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Active Bookings</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                         </div>
-                        <div class="stat-value" id="statActiveBookings">0</div>
+                        <div class="kpi-value" id="statActiveBookings">0</div>
+                        <div class="kpi-meta" id="statActiveBookingsMeta">Confirmed or in-house</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Available Rooms</span>
-                            <span class="stat-icon">&#128716;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Available Rooms</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path></svg>
                         </div>
-                        <div class="stat-value" id="statAvailableRooms">0</div>
+                        <div class="kpi-value" id="statAvailableRooms">0</div>
+                        <div class="kpi-meta" id="statAvailableRoomsMeta">Ready for check-in</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Occupied Rooms</span>
-                            <span class="stat-icon">&#127968;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Occupied Rooms</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 10v10h14V10"></path><path d="M9 20v-6h6v6"></path></svg>
                         </div>
-                        <div class="stat-value" id="statOccupiedRooms">0</div>
+                        <div class="kpi-value" id="statOccupiedRooms">0</div>
+                        <div class="kpi-meta" id="statOccupiedRoomsMeta">Currently occupied</div>
                     </div>
-                </div>
+                </section>
+
+                <!-- Room Availability Rack -->
+                <section class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Room Rack</h2>
+                            <p class="card-hint">Click any room to view the active stay or update status.</p>
+                        </div>
+                        <div class="room-legend" aria-label="Room status legend">
+                            <span class="legend-item"><span class="legend-dot available"></span>Available</span>
+                            <span class="legend-item"><span class="legend-dot occupied"></span>Occupied</span>
+                            <span class="legend-item"><span class="legend-dot cleaning"></span>Cleaning</span>
+                            <span class="legend-item"><span class="legend-dot maintenance"></span>Maintenance</span>
+                        </div>
+                    </div>
+                    <div class="room-rack" id="roomGrid"></div>
+                </section>
+
+                <!-- Operations Reports (flat hairline ledger) -->
+                <section class="card card--flush reports-card">
+                    <div class="card-head card-head--padded">
+                        <div>
+                            <h2 class="card-title">Operations &amp; Revenue</h2>
+                            <p class="card-hint">Live rollup for today and the current month.</p>
+                        </div>
+                    </div>
+                    <div class="reports-ledger" id="reportsGrid"></div>
+                </section>
 
                 <!-- Today's Activity -->
                 <div class="activity-grid">
-                    <div class="card activity-card checkin-card">
-                        <h2 class="card-title">Check-ins Today</h2>
+                    <section class="card activity-card checkin-card">
+                        <div class="card-head">
+                            <h2 class="card-title">Check-ins Today</h2>
+                            <span class="count-pill" id="todayCheckinsCount">0</span>
+                        </div>
                         <div id="todayCheckins" class="activity-list"></div>
-                    </div>
-                    <div class="card activity-card checkout-card">
-                        <h2 class="card-title">Check-outs Today</h2>
+                    </section>
+                    <section class="card activity-card checkout-card">
+                        <div class="card-head">
+                            <h2 class="card-title">Check-outs Today</h2>
+                            <span class="count-pill" id="todayCheckoutsCount">0</span>
+                        </div>
                         <div id="todayCheckouts" class="activity-list"></div>
-                    </div>
-                </div>
-
-                <!-- Room Availability -->
-                <div class="card">
-                    <h2 class="card-title">Room availability</h2>
-                    <div class="room-grid" id="roomGrid"></div>
-                    <div class="room-legend">
-                        <span class="legend-item"><span class="legend-dot available"></span> Available</span>
-                        <span class="legend-item"><span class="legend-dot occupied"></span> Occupied</span>
-                        <span class="legend-item"><span class="legend-dot cleaning"></span> Cleaning</span>
-                        <span class="legend-item"><span class="legend-dot maintenance"></span> Maintenance</span>
-                    </div>
+                    </section>
                 </div>
 
                 <!-- Recent Bookings -->
-                <div class="card">
-                    <h2 class="card-title">Recent bookings</h2>
+                <section class="card card--flush">
+                    <div class="card-head card-head--padded">
+                        <h2 class="card-title">Recent Bookings</h2>
+                    </div>
                     <div class="table-wrapper">
                         <table class="table">
                             <thead>
@@ -188,7 +315,7 @@
                             <tbody id="recentBookingsBody"></tbody>
                         </table>
                     </div>
-                </div>
+                </section>
             </div>
 
             <!-- Guests Page -->
@@ -196,14 +323,20 @@
                 <div class="page-header">
                     <div>
                         <h1>Guests</h1>
-                        <p>Manage hotel guests.</p>
+                        <p>Directory of registered guests and encrypted identification records.</p>
                     </div>
-                    <button class="btn btn-primary" onclick="openGuestModal()">+ Add Guest</button>
+                    <button class="btn btn-primary" onclick="openGuestModal()">
+                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <span>Add Guest</span>
+                    </button>
                 </div>
 
-                <div class="card">
-                    <div class="search-bar">
-                        <input type="text" id="guestSearch" placeholder="Search guests..." oninput="filterGuests()">
+                <section class="card card--flush">
+                    <div class="table-toolbar">
+                        <div class="search-field">
+                            <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="guestSearch" placeholder="Search by name, phone, or ID serial number..." oninput="filterGuests()">
+                        </div>
                     </div>
                     <div class="table-wrapper">
                         <table class="table">
@@ -212,13 +345,13 @@
                                     <th>Name</th>
                                     <th>Phone</th>
                                     <th>Serial No</th>
-                                    <th>Actions</th>
+                                    <th class="col-actions">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="guestsBody"></tbody>
                         </table>
                     </div>
-                </div>
+                </section>
             </div>
 
             <!-- Bookings Page -->
@@ -226,21 +359,27 @@
                 <div class="page-header">
                     <div>
                         <h1>Bookings</h1>
-                        <p>Manage all bookings.</p>
+                        <p>Create, filter, and manage reservations across all rooms.</p>
                     </div>
-                    <button class="btn btn-primary" onclick="openBookingModal()">+ Add Booking</button>
+                    <button class="btn btn-primary" onclick="openBookingModal()">
+                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <span>Add Booking</span>
+                    </button>
                 </div>
 
-                <div class="booking-tabs">
+                <div class="segmented-tabs" id="bookingTabs">
                     <button class="booking-tab active" data-filter="all" onclick="setBookingFilter('all', this)">All</button>
                     <button class="booking-tab" data-filter="upcoming" onclick="setBookingFilter('upcoming', this)">Upcoming</button>
                     <button class="booking-tab" data-filter="checked-in" onclick="setBookingFilter('checked-in', this)">Checked-In</button>
                     <button class="booking-tab" data-filter="checked-out" onclick="setBookingFilter('checked-out', this)">Checked-Out</button>
                 </div>
 
-                <div class="card">
-                    <div class="search-bar">
-                        <input type="text" id="bookingSearch" placeholder="Search bookings..." oninput="filterBookings()">
+                <section class="card card--flush">
+                    <div class="table-toolbar">
+                        <div class="search-field">
+                            <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="bookingSearch" placeholder="Search by guest name or room number..." oninput="filterBookings()">
+                        </div>
                     </div>
                     <div class="table-wrapper">
                         <table class="table">
@@ -251,29 +390,33 @@
                                     <th>Room</th>
                                     <th>Check-in</th>
                                     <th>Check-out</th>
-                                    <th>Total</th>
-                                    <th>Balance</th>
+                                    <th class="col-num">Total</th>
+                                    <th class="col-num">Balance</th>
                                     <th>Status</th>
-                                    <th>Actions</th>
+                                    <th class="col-actions">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="bookingsBody"></tbody>
                         </table>
                     </div>
-                </div>
+                </section>
             </div>
+
             <!-- Devices Page (admin) -->
             <div class="page" id="page-devices">
                 <div class="page-header">
                     <div>
-                        <h1>Logged-in Devices</h1>
-                        <p>Active sessions across all accounts. Revoke any device to sign it out.</p>
+                        <h1>Devices</h1>
+                        <p>Active sessions across accounts. Revoke any device to end its session immediately.</p>
                     </div>
-                    <button class="btn btn-primary" onclick="loadDevices()">&#8635; Refresh</button>
+                    <button class="btn btn-secondary" onclick="loadDevices()">
+                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                        <span>Refresh</span>
+                    </button>
                 </div>
-                <div class="card">
-                    <div id="devicesContainer" class="device-list"></div>
-                </div>
+                <section class="card card--flush">
+                    <div id="devicesContainer" class="record-list"></div>
+                </section>
             </div>
 
             <!-- Requests Page (admin) -->
@@ -281,13 +424,23 @@
                 <div class="page-header">
                     <div>
                         <h1>Requests</h1>
-                        <p>Service requests, complaints and check-out requests from rooms. Completed complaints are removed and their photos deleted to save storage.</p>
+                        <p>Service requests, complaints, and check-outs from rooms. Completed complaints move to Archive and their photos are removed to save storage.</p>
                     </div>
-                    <button class="btn btn-primary" onclick="loadRequests()">&#8635; Refresh</button>
+                    <button class="btn btn-secondary" onclick="loadRequests()">
+                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                        <span>Refresh</span>
+                    </button>
                 </div>
-                <div class="card">
-                    <div id="requestsContainer" class="device-list"></div>
+                <div class="segmented-tabs request-tabs" id="requestTabs">
+                    <button class="booking-tab" data-req-tab="all" onclick="setRequestsTab('all')">All <span class="tab-count" id="reqCount-all">0</span></button>
+                    <button class="booking-tab active" data-req-tab="pending" onclick="setRequestsTab('pending')">Pending <span class="tab-count" id="reqCount-pending">0</span></button>
+                    <button class="booking-tab" data-req-tab="confirmed" onclick="setRequestsTab('confirmed')">Confirmed <span class="tab-count" id="reqCount-confirmed">0</span></button>
+                    <button class="booking-tab" data-req-tab="done" onclick="setRequestsTab('done')">Done <span class="tab-count" id="reqCount-done">0</span></button>
+                    <button class="booking-tab" data-req-tab="archive" onclick="setRequestsTab('archive')">Archive <span class="tab-count" id="reqCount-archive">0</span></button>
                 </div>
+                <section class="card card--flush">
+                    <div id="requestsContainer" class="record-list"></div>
+                </section>
             </div>
 
             <!-- Guest Home (room users) -->
@@ -295,77 +448,103 @@
                 <div class="page-header">
                     <div>
                         <h1>Welcome, <span id="guestWelcomeName"></span></h1>
-                        <p>Your stay at a glance.</p>
+                        <p>Your stay summary, folio, and in-room requests.</p>
                     </div>
                     <span class="role-badge" id="guestRoomBadge"></span>
                 </div>
 
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Room</span>
-                            <span class="stat-icon">&#127968;</span>
+                <section class="kpi-strip" aria-label="Stay overview">
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Room</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 10v10h14V10"></path></svg>
                         </div>
-                        <div class="stat-value" id="guestRoomNumber">-</div>
+                        <div class="kpi-value kpi-value--mono" id="guestRoomNumber">-</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Room Type</span>
-                            <span class="stat-icon">&#10052;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Room Type</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path></svg>
                         </div>
-                        <div class="stat-value" id="guestRoomType" style="font-size:20px;">-</div>
+                        <div class="kpi-value kpi-value--compact" id="guestRoomType">-</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Check-in</span>
-                            <span class="stat-icon">&#128197;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Check-in</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                         </div>
-                        <div class="stat-value" id="guestCheckIn" style="font-size:20px;">-</div>
+                        <div class="kpi-value kpi-value--compact" id="guestCheckIn">-</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-header">
-                            <span class="stat-label">Check-out</span>
-                            <span class="stat-icon">&#128197;</span>
+                    <div class="kpi-item">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Check-out</span>
+                            <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                         </div>
-                        <div class="stat-value" id="guestCheckOut" style="font-size:20px;">-</div>
+                        <div class="kpi-value kpi-value--compact" id="guestCheckOut">-</div>
                     </div>
+                </section>
+
+                <div class="guest-overview-grid">
+                    <section class="card">
+                        <h2 class="card-title">Room Details</h2>
+                        <div id="guestRoomDetails"></div>
+                    </section>
+                    <section class="card">
+                        <h2 class="card-title">Bill Summary</h2>
+                        <div id="guestBillDetails"></div>
+                    </section>
                 </div>
 
-                <div class="card">
-                    <h2 class="card-title">My Room</h2>
-                    <div id="guestRoomDetails"></div>
-                </div>
-
-                <div class="card">
-                    <h2 class="card-title">Service Requests</h2>
-                    <p class="card-hint">Need something? Request it and the front desk will bring it to your room.</p>
+                <section class="card">
+                    <h2 class="card-title">Quick Service Requests</h2>
+                    <p class="card-hint">Tap an item and the front desk will send it to your room.</p>
                     <div class="service-grid">
                         <button class="service-btn" onclick="submitServiceRequest('towel')">
-                            <span class="service-icon">&#129529;</span>
-                            <span>Towel</span>
+                            <span class="service-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7Z"></path><line x1="5" y1="13" x2="19" y2="13"></line><line x1="5" y1="16" x2="19" y2="16"></line></svg>
+                            </span>
+                            <span class="service-label">Fresh Towel</span>
+                            <span class="service-sub">Housekeeping</span>
                         </button>
                         <button class="service-btn" onclick="submitServiceRequest('water')">
-                            <span class="service-icon">&#128167;</span>
-                            <span>Water</span>
+                            <span class="service-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>
+                            </span>
+                            <span class="service-label">Drinking Water</span>
+                            <span class="service-sub">Room service</span>
                         </button>
                         <button class="service-btn" onclick="submitServiceRequest('chai')">
-                            <span class="service-icon">&#9749;</span>
-                            <span>Cup of Tea (Chai)</span>
+                            <span class="service-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 0 1 0 8h-1"></path><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"></path><line x1="6" y1="2" x2="6" y2="4"></line><line x1="10" y1="2" x2="10" y2="4"></line><line x1="14" y1="2" x2="14" y2="4"></line></svg>
+                            </span>
+                            <span class="service-label">Cup of Tea (Chai)</span>
+                            <span class="service-sub">In-room dining</span>
                         </button>
                     </div>
+                </section>
+
+                <div class="guest-overview-grid">
+                    <section class="card action-card">
+                        <h2 class="card-title">Report a Problem</h2>
+                        <p class="card-hint">Something broken, leaking, or not working? File a report with an optional photo for our team.</p>
+                        <button class="btn btn-primary" onclick="openComplaintModal()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                            <span>File a Complaint</span>
+                        </button>
+                    </section>
+
+                    <section class="card action-card">
+                        <h2 class="card-title">Check-out</h2>
+                        <p class="card-hint">Ready to leave? Send your preferred check-out time and the front desk will close your stay.</p>
+                        <button class="btn btn-danger-outline" onclick="openCheckoutModal()">Request Check-out</button>
+                    </section>
                 </div>
 
-                <div class="card">
-                    <h2 class="card-title">Report a Problem</h2>
-                    <p class="card-hint">Something broken, leaking or not working? File a complaint and the front desk will look into it. You can add a photo too.</p>
-                    <button class="btn btn-primary" onclick="openComplaintModal()">&#128221; File a Complaint</button>
-                </div>
-
-                <div class="card">
-                    <h2 class="card-title">Check-out</h2>
-                    <p class="card-hint">When you're ready to leave, request a check-out. The front desk will confirm it and your session will end automatically.</p>
-                    <button class="btn btn-danger" onclick="submitServiceRequest('checkout')">Request Check-out</button>
-                </div>
+                <section class="card">
+                    <h2 class="card-title">My Details</h2>
+                    <p class="card-hint">Details recorded for this stay. Visible only to you and the front desk, and cleared from this portal upon check-out.</p>
+                    <div id="guestMyDetails"></div>
+                </section>
             </div>
 
             <!-- Guest Requests (room users) -->
@@ -373,12 +552,12 @@
                 <div class="page-header">
                     <div>
                         <h1>My Requests</h1>
-                        <p>Track your service requests, complaints and check-out status.</p>
+                        <p>Track your service requests, complaints, and check-out status in real time.</p>
                     </div>
                 </div>
-                <div class="card">
-                    <div id="guestRequestsContainer" class="device-list"></div>
-                </div>
+                <section class="card card--flush">
+                    <div id="guestRequestsContainer" class="record-list"></div>
+                </section>
             </div>
         </main>
     </div>
@@ -388,13 +567,13 @@
         <div class="modal">
             <div class="modal-header">
                 <h2 id="guestModalTitle">Add Guest</h2>
-                <button class="modal-close" onclick="closeGuestModal()">&times;</button>
+                <button class="modal-close" onclick="closeGuestModal()" aria-label="Close">&times;</button>
             </div>
             <form id="guestForm" onsubmit="saveGuest(event)">
                 <input type="hidden" id="guestId">
                 <div class="form-group">
                     <label for="guestName">Full Name</label>
-                    <input type="text" id="guestName" required>
+                    <input type="text" id="guestName" required placeholder="Guest full name">
                 </div>
                 <div class="form-row">
                     <div class="form-group">
@@ -403,33 +582,35 @@
                     </div>
                     <div class="form-group">
                         <label for="guestEmail">Email</label>
-                        <input type="email" id="guestEmail">
+                        <input type="email" id="guestEmail" placeholder="Optional">
                     </div>
                 </div>
                 <div class="form-group">
                     <label for="guestSerialNo">Serial No (ID Number)</label>
-                    <input type="text" id="guestSerialNo" required>
+                    <input type="text" id="guestSerialNo" required placeholder="Government ID or register number">
                 </div>
-                <div class="form-group">
-                    <label>Aadhaar Card Photo - Front</label>
-                    <div class="upload-area" onclick="document.getElementById('aadharFront').click()">
-                        <input type="file" id="aadharFront" accept="image/*" onchange="handleAadharUpload(event, 'front')" style="display:none">
-                        <div class="upload-placeholder" id="frontPlaceholder">
-                            <span class="upload-icon">&#128247;</span>
-                            <span>Upload front photo</span>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Aadhaar Photo — Front</label>
+                        <div class="upload-area" onclick="document.getElementById('aadharFront').click()">
+                            <input type="file" id="aadharFront" accept="image/*" onchange="handleAadharUpload(event, 'front')" style="display:none">
+                            <div class="upload-placeholder" id="frontPlaceholder">
+                                <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                                <span>Upload front</span>
+                            </div>
+                            <img id="frontPreview" class="upload-preview" style="display:none" alt="Aadhaar front preview">
                         </div>
-                        <img id="frontPreview" class="upload-preview" style="display:none">
                     </div>
-                </div>
-                <div class="form-group">
-                    <label>Aadhaar Card Photo - Back</label>
-                    <div class="upload-area" onclick="document.getElementById('aadharBack').click()">
-                        <input type="file" id="aadharBack" accept="image/*" onchange="handleAadharUpload(event, 'back')" style="display:none">
-                        <div class="upload-placeholder" id="backPlaceholder">
-                            <span class="upload-icon">&#128247;</span>
-                            <span>Upload back photo</span>
+                    <div class="form-group">
+                        <label>Aadhaar Photo — Back</label>
+                        <div class="upload-area" onclick="document.getElementById('aadharBack').click()">
+                            <input type="file" id="aadharBack" accept="image/*" onchange="handleAadharUpload(event, 'back')" style="display:none">
+                            <div class="upload-placeholder" id="backPlaceholder">
+                                <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                                <span>Upload back</span>
+                            </div>
+                            <img id="backPreview" class="upload-preview" style="display:none" alt="Aadhaar back preview">
                         </div>
-                        <img id="backPreview" class="upload-preview" style="display:none">
                     </div>
                 </div>
                 <div class="form-group">
@@ -437,10 +618,10 @@
                     <div class="upload-area" onclick="document.getElementById('signaturePhoto').click()">
                         <input type="file" id="signaturePhoto" accept="image/*" onchange="handleSignatureUpload(event)" style="display:none">
                         <div class="upload-placeholder" id="signaturePlaceholder">
-                            <span class="upload-icon">&#9998;</span>
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                             <span>Upload signature photo</span>
                         </div>
-                        <img id="signaturePreview" class="upload-preview" style="display:none">
+                        <img id="signaturePreview" class="upload-preview" style="display:none" alt="Signature preview">
                     </div>
                 </div>
                 <div class="form-group">
@@ -460,15 +641,28 @@
         <div class="modal modal-lg">
             <div class="modal-header">
                 <h2>Guest Details</h2>
-                <button class="modal-close" onclick="closeGuestDetailModal()">&times;</button>
+                <button class="modal-close" onclick="closeGuestDetailModal()" aria-label="Close">&times;</button>
             </div>
             <div class="guest-detail-content" id="guestDetailContent"></div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeGuestDetailModal()">Close</button>
+                <button class="btn btn-secondary" id="showIdFromDetail">Show ID</button>
                 <button class="btn btn-primary" id="editGuestFromDetail">Edit</button>
                 <button class="btn btn-danger" id="deleteGuestFromDetail">Delete</button>
             </div>
         </div>
+    </div>
+
+    <!-- Full-screen Guest ID view (police verification / print) -->
+    <div class="id-view-overlay" id="idViewOverlay">
+        <div class="id-view-toolbar">
+            <button class="btn btn-primary" onclick="printGuestId()">
+                <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                <span>Print / Save PDF</span>
+            </button>
+            <button class="btn btn-secondary" onclick="closeGuestIdView()">Close</button>
+        </div>
+        <div class="id-view-sheet" id="idViewSheet"></div>
     </div>
 
     <!-- Booking Modal -->
@@ -476,7 +670,7 @@
         <div class="modal">
             <div class="modal-header">
                 <h2 id="bookingModalTitle">Add Booking</h2>
-                <button class="modal-close" onclick="closeBookingModal()">&times;</button>
+                <button class="modal-close" onclick="closeBookingModal()" aria-label="Close">&times;</button>
             </div>
             <form id="bookingForm" onsubmit="saveBooking(event)">
                 <input type="hidden" id="bookingId">
@@ -492,21 +686,21 @@
                     <div class="guest-checkbox-list" id="bookingGuestCheckboxes"></div>
                 </div>
                 <div class="form-row">
-                <div class="form-group">
-                    <label for="bookingRoom">Room</label>
-                    <div class="room-filter-chips" id="roomFilterChips">
-                        <button type="button" class="chip active" onclick="filterRooms('all', this)">All</button>
-                        <button type="button" class="chip" onclick="filterRooms('AC', this)">AC</button>
-                        <button type="button" class="chip" onclick="filterRooms('Non-AC', this)">Non-AC</button>
-                        <button type="button" class="chip" onclick="filterRooms('Single', this)">Single</button>
-                        <button type="button" class="chip" onclick="filterRooms('Double', this)">Double</button>
-                    </div>
-                    <select id="bookingRoom" required onchange="updateBookingPrice()">
-                        <option value="">Select Room</option>
-                    </select>
-                </div>
                     <div class="form-group">
-                        <label for="bookingPrice">Price/Night (Rs.)</label>
+                        <label for="bookingRoom">Room</label>
+                        <div class="room-filter-chips" id="roomFilterChips">
+                            <button type="button" class="chip active" onclick="filterRooms('all', this)">All</button>
+                            <button type="button" class="chip" onclick="filterRooms('AC', this)">AC</button>
+                            <button type="button" class="chip" onclick="filterRooms('Non-AC', this)">Non-AC</button>
+                            <button type="button" class="chip" onclick="filterRooms('Single', this)">Single</button>
+                            <button type="button" class="chip" onclick="filterRooms('Double', this)">Double</button>
+                        </div>
+                        <select id="bookingRoom" required onchange="updateBookingPrice()">
+                            <option value="">Select Room</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="bookingPrice">Price / Night (&#8377;)</label>
                         <input type="number" id="bookingPrice" min="0" placeholder="Enter price" oninput="calculateTotal()">
                     </div>
                 </div>
@@ -514,31 +708,33 @@
                     <div class="form-group">
                         <label for="bookingCheckIn">Check-in</label>
                         <input type="date" id="bookingCheckIn" required onchange="calculateTotal()">
-                        <input type="time" id="bookingCheckInTime" value="14:00" style="margin-top:6px">
+                        <input type="time" id="bookingCheckInTime" value="14:00" class="input-spaced">
                     </div>
                     <div class="form-group">
                         <label for="bookingCheckOut">Check-out</label>
                         <input type="date" id="bookingCheckOut" required onchange="calculateTotal()">
-                        <input type="time" id="bookingCheckOutTime" value="11:00" style="margin-top:6px">
+                        <input type="time" id="bookingCheckOutTime" value="11:00" class="input-spaced">
                     </div>
                 </div>
-                <div class="form-group">
-                    <div class="total-price-row">
-                        <label for="bookingTotal">Total Price (Rs.)</label>
-                        <label class="auto-toggle">
-                            <input type="checkbox" id="autoTotal" checked onchange="toggleAutoTotal()">
-                            <span>Auto</span>
-                        </label>
+                <div class="form-row">
+                    <div class="form-group">
+                        <div class="total-price-row">
+                            <label for="bookingTotal">Total Price (&#8377;)</label>
+                            <label class="auto-toggle">
+                                <input type="checkbox" id="autoTotal" checked onchange="toggleAutoTotal()">
+                                <span>Auto</span>
+                            </label>
+                        </div>
+                        <input type="number" id="bookingTotal" min="0" placeholder="Auto-calculated" oninput="onTotalManualEdit()">
                     </div>
-                    <input type="number" id="bookingTotal" min="0" placeholder="Auto-calculated" oninput="onTotalManualEdit()">
-                </div>
-                <div class="form-group">
-                    <label for="bookingAdvance">Advance Paid (Rs.)</label>
-                    <input type="number" id="bookingAdvance" min="0" placeholder="0">
+                    <div class="form-group">
+                        <label for="bookingAdvance">Advance Paid (&#8377;)</label>
+                        <input type="number" id="bookingAdvance" min="0" placeholder="0">
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeBookingModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                    <button type="submit" class="btn btn-primary">Save Booking</button>
                 </div>
             </form>
         </div>
@@ -548,8 +744,8 @@
     <div class="modal-overlay" id="roomModal">
         <div class="modal modal-sm">
             <div class="modal-header">
-                <h2>Room <span id="roomModalNumber"></span></h2>
-                <button class="modal-close" onclick="closeRoomModal()">&times;</button>
+                <h2>Room <span id="roomModalNumber" class="mono"></span></h2>
+                <button class="modal-close" onclick="closeRoomModal()" aria-label="Close">&times;</button>
             </div>
             <div class="room-modal-info" id="roomModalInfo"></div>
             <div id="roomModalOccupied" style="display:none">
@@ -561,7 +757,7 @@
             </div>
             <div id="roomModalFree">
                 <div class="form-group">
-                    <label>Change Status</label>
+                    <label for="roomStatusSelect">Change Status</label>
                     <select id="roomStatusSelect">
                         <option value="available">Available</option>
                         <option value="occupied">Occupied</option>
@@ -577,39 +773,89 @@
         </div>
     </div>
 
+    <!-- Check-out Request Modal (room users) -->
+    <div class="modal-overlay" id="checkoutModal">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h2>Request Check-out</h2>
+                <button type="button" class="modal-close" onclick="closeCheckoutModal()" aria-label="Close">&times;</button>
+            </div>
+            <form id="checkoutForm" onsubmit="submitCheckoutRequest(event)">
+                <div class="form-group">
+                    <label for="checkoutPreferredTime">Preferred check-out time</label>
+                    <input type="time" id="checkoutPreferredTime" required>
+                    <p class="field-hint" id="checkoutStandardHint"></p>
+                </div>
+                <div class="form-group">
+                    <label for="checkoutNote">Note for the front desk (optional)</label>
+                    <textarea id="checkoutNote" rows="3" placeholder="e.g. Please help with luggage"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeCheckoutModal()">Cancel</button>
+                    <button type="submit" class="btn btn-danger" id="checkoutSubmitBtn">Request Check-out</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirm Request Modal (admin: optional ETA / note for guest) -->
+    <div class="modal-overlay" id="confirmRequestModal">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h2>Confirm Request</h2>
+                <button type="button" class="modal-close" onclick="closeConfirmRequestModal()" aria-label="Close">&times;</button>
+            </div>
+            <div class="confirm-request-summary" id="confirmRequestSummary"></div>
+            <div class="form-group">
+                <label for="confirmRequestNote">Note / ETA for the guest (optional)</label>
+                <div class="eta-chips" id="etaChips">
+                    <button type="button" class="chip" data-note="Coming in 10 min" onclick="selectEtaChip(this)">10 min</button>
+                    <button type="button" class="chip" data-note="Coming in 20 min" onclick="selectEtaChip(this)">20 min</button>
+                    <button type="button" class="chip" data-note="On the way" onclick="selectEtaChip(this)">On the way</button>
+                    <button type="button" class="chip" data-note="Done" onclick="selectEtaChip(this)">Done</button>
+                </div>
+                <input type="text" id="confirmRequestNote" maxlength="120" placeholder="e.g. Coming in 10 min" autocomplete="off">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeConfirmRequestModal()">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmRequestSubmitBtn" onclick="submitConfirmRequest()">Confirm Request</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Complaint Modal (room users) -->
     <div class="modal-overlay" id="complaintModal">
         <div class="modal">
             <div class="modal-header">
                 <h2>File a Complaint</h2>
-                <button type="button" class="modal-close" onclick="closeComplaintModal()">&times;</button>
+                <button type="button" class="modal-close" onclick="closeComplaintModal()" aria-label="Close">&times;</button>
             </div>
             <form id="complaintForm" onsubmit="submitComplaint(event)">
                 <div class="form-group">
                     <label>What is the problem about?</label>
                     <div class="complaint-cat-grid" id="complaintCategories">
                         <button type="button" class="complaint-cat" data-category="electrical" onclick="selectComplaintCategory('electrical', this)">
-                            <span class="complaint-cat-icon">&#128161;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             <span>Electrical / Lights</span>
                         </button>
                         <button type="button" class="complaint-cat" data-category="plumbing" onclick="selectComplaintCategory('plumbing', this)">
-                            <span class="complaint-cat-icon">&#128703;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>
                             <span>Plumbing / Water</span>
                         </button>
                         <button type="button" class="complaint-cat" data-category="ac" onclick="selectComplaintCategory('ac', this)">
-                            <span class="complaint-cat-icon">&#10052;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line></svg>
                             <span>AC / Fan / Cooling</span>
                         </button>
                         <button type="button" class="complaint-cat" data-category="cleanliness" onclick="selectComplaintCategory('cleanliness', this)">
-                            <span class="complaint-cat-icon">&#129529;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6 1.9 5.7-4.9-3.6L7.1 20 9 14.3l-5-3.6 6.1-1.9L12 3z"></path></svg>
                             <span>Cleanliness</span>
                         </button>
                         <button type="button" class="complaint-cat" data-category="damage" onclick="selectComplaintCategory('damage', this)">
-                            <span class="complaint-cat-icon">&#128296;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
                             <span>Broken / Damaged</span>
                         </button>
                         <button type="button" class="complaint-cat" data-category="other" onclick="selectComplaintCategory('other', this)">
-                            <span class="complaint-cat-icon">&#128221;</span>
+                            <svg class="complaint-cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
                             <span>Other</span>
                         </button>
                     </div>
@@ -623,12 +869,12 @@
                     <div class="upload-area" onclick="document.getElementById('complaintImage').click()">
                         <input type="file" id="complaintImage" accept="image/*" onchange="handleComplaintImage(event)" style="display:none">
                         <div class="upload-placeholder" id="complaintImagePlaceholder">
-                            <span class="upload-icon">&#128247;</span>
-                            <span>Tap to add a photo (e.g. a broken wall)</span>
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                            <span>Tap to attach a photo</span>
                         </div>
                         <img id="complaintImagePreview" class="upload-preview" style="display:none" alt="Complaint photo preview">
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm" id="complaintImageRemove" style="display:none;margin-top:8px;" onclick="removeComplaintImage()">Remove photo</button>
+                    <button type="button" class="btn btn-secondary btn-sm btn-spaced" id="complaintImageRemove" style="display:none;" onclick="removeComplaintImage()">Remove photo</button>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeComplaintModal()">Cancel</button>
@@ -638,18 +884,18 @@
         </div>
     </div>
 
-    <!-- Image Lightbox (complaint photos) -->
+    <!-- Image Lightbox -->
     <div class="image-lightbox" id="imageLightbox" onclick="closeImageLightbox()">
-        <button type="button" class="image-lightbox-close" onclick="closeImageLightbox()">&times;</button>
+        <button type="button" class="image-lightbox-close" onclick="closeImageLightbox()" aria-label="Close preview">&times;</button>
         <img id="imageLightboxImg" alt="Full size preview">
     </div>
 
     <!-- Toast Container -->
-    <div id="toastContainer" class="toast-container"></div>
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
     <!-- Confirm Dialog -->
     <div class="confirm-overlay" id="confirmOverlay">
-        <div class="confirm-dialog">
+        <div class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmMessage">
             <p id="confirmMessage"></p>
             <div class="confirm-actions">
                 <button class="btn btn-secondary" id="confirmCancel">Cancel</button>

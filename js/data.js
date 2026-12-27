@@ -23,7 +23,8 @@ let cachedGuests = [];
 let cachedBookings = [];
 let cachedCheckouts = [];
 
-async function initRooms() {
+async function initRooms(options) {
+    const skipDedupe = options === true || (options && options.skipDedupe);
     const snapshot = await db.collection('rooms').get();
 
     if (snapshot.empty) {
@@ -44,6 +45,13 @@ async function initRooms() {
         await batch.commit();
         const newSnapshot = await db.collection('rooms').get();
         cachedRooms = newSnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+        return cachedRooms;
+    }
+
+    // Guest sessions only need the room list for their own room; skip the
+    // admin-side duplicate cleanup (which reads every booking & request).
+    if (skipDedupe) {
+        cachedRooms = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
         return cachedRooms;
     }
 
@@ -148,6 +156,27 @@ async function getGuests() {
         decrypted.push(await Security.decryptFields(doc.data(), Security.SENSITIVE_FIELDS));
     }
     cachedGuests = decrypted;
+    return cachedGuests;
+}
+
+// Guest portal: load ONLY the guest documents linked to this booking, so a
+// guest can never see a previous or different guest's details.
+async function getGuestsForBooking(guestIds) {
+    const loaded = [];
+    const seen = new Set();
+    for (const id of (guestIds || [])) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        try {
+            const snap = await db.collection('guests').doc(id).get();
+            if (snap.exists) {
+                loaded.push(await Security.decryptFields(snap.data(), Security.SENSITIVE_FIELDS));
+            }
+        } catch (e) {
+            console.warn('Could not load guest for booking', id, e);
+        }
+    }
+    cachedGuests = loaded;
     return cachedGuests;
 }
 
@@ -287,6 +316,15 @@ async function getRequests() {
     return cachedRequests;
 }
 
+// Guest portal: load only the requests belonging to this booking (never the
+// whole requests collection, which also holds other rooms' data).
+async function getRequestsForBooking(bookingId) {
+    if (!bookingId) { cachedRequests = []; return cachedRequests; }
+    const snapshot = await db.collection('requests').where('bookingId', '==', bookingId).get();
+    cachedRequests = snapshot.docs.map(doc => doc.data());
+    return cachedRequests;
+}
+
 async function createRequest(request) {
     await db.collection('requests').doc(request.id).set(request);
     // The realtime listener may already have refreshed the cache with this doc.
@@ -294,11 +332,20 @@ async function createRequest(request) {
     return request;
 }
 
-async function updateRequestStatus(requestId, status) {
-    const resolvedAt = new Date().toISOString();
-    await db.collection('requests').doc(requestId).update({ status, resolvedAt });
+async function updateRequestStatus(requestId, status, staffNote) {
+    const updates = { status };
+    const now = new Date().toISOString();
+    if (status === 'confirmed') updates.confirmedAt = now;
+    if (status === 'done') updates.resolvedAt = now;
+    if (staffNote !== undefined) updates.staffNote = staffNote;
+    await db.collection('requests').doc(requestId).update(updates);
     const r = cachedRequests.find(x => x.id === requestId);
-    if (r) { r.status = status; r.resolvedAt = resolvedAt; }
+    if (r) {
+        r.status = status;
+        if (updates.confirmedAt) r.confirmedAt = updates.confirmedAt;
+        if (updates.resolvedAt) r.resolvedAt = updates.resolvedAt;
+        if (staffNote !== undefined) r.staffNote = staffNote;
+    }
 }
 
 async function deleteRequestData(requestId) {
