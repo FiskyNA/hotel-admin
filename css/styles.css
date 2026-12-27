@@ -1,6 +1,6 @@
 /* ============================================================================
-   Hotel Admin — Architectural Console Design System
-   Palette: cool neutral stone · pure hairline surfaces · cobalt ink accent
+   Hotel Classic — Rajgir Design System
+   Palette: warm cream & ivory · deep espresso crest · metallic gold & terracotta
    Typography: Instrument Sans (UI) · IBM Plex Mono (codes, IDs, tabular data)
    ============================================================================ */
 
@@ -18,30 +18,31 @@
     --sidebar-width: 240px;
     --topbar-height: 56px;
 
-    /* Surfaces — warm stone & cotton paper */
-    --bg: #f5f2eb;
-    --surface: #fffdf9;
-    --surface-subtle: #f7f4ee;
-    --surface-hover: #efeae0;
-    --surface-track: #eae4d8;
+    /* Surfaces — warm cream & ivory (Hotel Classic facade & logo) */
+    --bg: #f7f2e7;
+    --surface: #fffdf8;
+    --surface-subtle: #f4ede0;
+    --surface-hover: #ece2cf;
+    --surface-track: #e5d8c2;
 
-    /* Inks — warm espresso */
-    --ink: #1f1c18;
-    --ink-secondary: #514a41;
-    --ink-muted: #726a5e;
-    --ink-faint: #9a9183;
+    /* Inks — deep espresso */
+    --ink: #2a1d11;
+    --ink-secondary: #56412f;
+    --ink-muted: #7a6450;
+    --ink-faint: #a08c78;
 
-    /* Borders — warm hairlines */
-    --border: #e2dcd0;
-    --border-strong: #cfc7b8;
-    --border-subtle: #ece7dc;
+    /* Borders — warm parchment hairlines */
+    --border: #dfd3be;
+    --border-strong: #cbbca2;
+    --border-subtle: #eae1d1;
 
-    /* Brand Accent — deep bottle green & muted brass */
-    --accent: #214e3d;
-    --accent-hover: #183c2f;
-    --accent-soft: #edf3f0;
-    --accent-border: #c4d5cc;
-    --brass: #b89456;
+    /* Brand Accent — rich espresso brown, metallic gold & facade terracotta */
+    --accent: #4a2e16;
+    --accent-hover: #36200d;
+    --accent-soft: #f6efe0;
+    --accent-border: #dcc79d;
+    --brass: #c5922e;
+    --terracotta: #c47144;
 
     /* Semantic Statuses (muted hospitality tones) */
     --ok-ink: #1f5c41;
@@ -191,9 +192,9 @@ a:focus-visible {
     flex-direction: column;
     justify-content: space-between;
     padding: 44px 48px;
-    background: #1d332a;
-    color: #f5f2eb;
-    border-right: 1px solid rgba(245, 242, 235, 0.08);
+    background: #2e1d0f;
+    color: #f7f2e7;
+    border-right: 1px solid rgba(217, 169, 68, 0.22);
 }
 
 .login-aside-pattern {
@@ -1376,7 +1377,7 @@ a:focus-visible {
 
 .search-field input:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(33, 78, 61, 0.14);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
 }
 
 .table-wrapper {
@@ -1560,7 +1561,7 @@ a:focus-visible {
 
 .booking-status-select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(33, 78, 61, 0.14);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
 }
 
 .guest-tags {
@@ -2371,7 +2372,7 @@ a:focus-visible {
 .form-group select:focus,
 .form-group textarea:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(33, 78, 61, 0.14);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
 }
 
 .form-group input[readonly] {
@@ -3256,7 +3257,7 @@ a:focus-visible {
 
 .key-textarea:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(33, 78, 61, 0.14);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
     background: var(--surface);
 }
 
@@ -3394,7 +3395,7 @@ a:focus-visible {
 .shift-note-form input[type="text"]:focus,
 .shift-note-form select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(33, 78, 61, 0.14);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
 }
 
 .shift-note-form select {
