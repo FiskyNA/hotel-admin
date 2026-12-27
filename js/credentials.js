@@ -11,24 +11,24 @@ const HOTEL_CREDENTIALS = {
     role: 'admin',
     displayName: 'Hotel Administrator'
   },
-  // Room accounts - id is room{number}, password unique per room
-  room101: { password: 'enter101@Alpha',  role: 'guest', displayName: 'Room 101' },
-  room102: { password: 'enter102#Bravo',  role: 'guest', displayName: 'Room 102' },
-  room103: { password: 'enter103$Charlie',role: 'guest', displayName: 'Room 103' },
-  room104: { password: 'enter104%Delta',  role: 'guest', displayName: 'Room 104' },
-  room105: { password: 'enter105^Echo',   role: 'guest', displayName: 'Room 105' },
-  room106: { password: 'enter106&Foxtrot',role: 'guest', displayName: 'Room 106' },
-  room107: { password: 'enter107*Golf',   role: 'guest', displayName: 'Room 107' },
-  room108: { password: 'enter108(Hotel',  role: 'guest', displayName: 'Room 108' },
-  room201: { password: 'enter201)India',  role: 'guest', displayName: 'Room 201' },
-  room202: { password: 'enter202_Juliet', role: 'guest', displayName: 'Room 202' },
-  room203: { password: 'enter203+Kilo',   role: 'guest', displayName: 'Room 203' },
-  room204: { password: 'enter204=Lima',   role: 'guest', displayName: 'Room 204' },
-  room205: { password: 'enter205{Mike',   role: 'guest', displayName: 'Room 205' },
-  room206: { password: 'enter206}Nov',    role: 'guest', displayName: 'Room 206' },
-  room301: { password: 'enter301|Oscar',  role: 'guest', displayName: 'Room 301' },
-  room302: { password: 'enter302~Papa',   role: 'guest', displayName: 'Room 302' },
-  room303: { password: 'enter303`Quebec', role: 'guest', displayName: 'Room 303' }
+  // Room accounts - id is room{number}, password follows class{number}
+  room101: { password: 'class101', role: 'guest', displayName: 'Room 101' },
+  room102: { password: 'class102', role: 'guest', displayName: 'Room 102' },
+  room103: { password: 'class103', role: 'guest', displayName: 'Room 103' },
+  room104: { password: 'class104', role: 'guest', displayName: 'Room 104' },
+  room105: { password: 'class105', role: 'guest', displayName: 'Room 105' },
+  room106: { password: 'class106', role: 'guest', displayName: 'Room 106' },
+  room107: { password: 'class107', role: 'guest', displayName: 'Room 107' },
+  room108: { password: 'class108', role: 'guest', displayName: 'Room 108' },
+  room201: { password: 'class201', role: 'guest', displayName: 'Room 201' },
+  room202: { password: 'class202', role: 'guest', displayName: 'Room 202' },
+  room203: { password: 'class203', role: 'guest', displayName: 'Room 203' },
+  room204: { password: 'class204', role: 'guest', displayName: 'Room 204' },
+  room205: { password: 'class205', role: 'guest', displayName: 'Room 205' },
+  room206: { password: 'class206', role: 'guest', displayName: 'Room 206' },
+  room301: { password: 'class301', role: 'guest', displayName: 'Room 301' },
+  room302: { password: 'class302', role: 'guest', displayName: 'Room 302' },
+  room303: { password: 'class303', role: 'guest', displayName: 'Room 303' }
 };
 
 /**
