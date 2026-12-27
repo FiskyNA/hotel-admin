@@ -30,6 +30,9 @@ let currentRequestsTab = 'pending';
 let knownAdminRequestIds = null; // for new-request sound / toast
 let pendingConfirmRequestId = null; // request being confirmed in the ETA modal
 let notificationAudioCtx = null;
+let checkoutRatingValue = 0;
+let currentStayActionMode = 'extend'; // 'extend' | 'swap'
+let currentStayRequestType = 'late_checkout'; // 'late_checkout' | 'extend_stay'
 
 // Complaint categories shown in the guest "File a Complaint" modal
 const COMPLAINT_CATEGORIES = {
@@ -49,6 +52,8 @@ const UI_ICONS = {
     water: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>',
     chai: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"></path><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"></path></svg>',
     checkout: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>',
+    late_checkout: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
+    extend_stay: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="12" y1="12" x2="12" y2="18"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
     electrical: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
     plumbing: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>',
     ac: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line></svg>',
@@ -288,7 +293,7 @@ function startRequestsListener() {
 }
 
 async function loadAllData() {
-    await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests()]);
+    await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests(), getShiftNotes()]);
     // Free storage: strip leftover photos from already-completed complaints.
     try { await purgeResolvedComplaintImages(); } catch (e) { /* ignore */ }
 }
@@ -298,9 +303,14 @@ function setupEscapeClose() {
         if (e.key !== 'Escape') return;
         const lightbox = document.getElementById('imageLightbox');
         if (lightbox && lightbox.classList.contains('active')) { closeImageLightbox(); return; }
+        const regView = document.getElementById('dailyRegisterOverlay');
+        if (regView && regView.classList.contains('active')) { closeDailyRegister(); return; }
         const idView = document.getElementById('idViewOverlay');
         if (idView && idView.classList.contains('active')) { closeGuestIdView(); return; }
         const openModals = [
+            ['stayRequestModal', closeStayRequestModal],
+            ['stayActionModal', closeStayActionModal],
+            ['walkInModal', closeWalkInModal],
             ['confirmRequestModal', closeConfirmRequestModal],
             ['checkoutModal', closeCheckoutModal],
             ['complaintModal', closeComplaintModal],
@@ -385,6 +395,7 @@ async function renderDashboard() {
     renderRecentBookings();
     renderTodayActivity();
     renderReports();
+    renderShiftNotes();
 }
 
 function formatRs(amount) {
@@ -2367,7 +2378,16 @@ function renderGuestMyDetails() {
 }
 
 function requestTypeLabel(type) {
-    return ({ towel: 'Towel', water: 'Water', chai: 'Cup of Tea (Chai)', checkout: 'Check-out', complaint: 'Complaint', other: 'Request' })[type] || type;
+    return ({
+        towel: 'Towel',
+        water: 'Water',
+        chai: 'Cup of Tea (Chai)',
+        checkout: 'Check-out',
+        complaint: 'Complaint',
+        late_checkout: 'Late Check-out',
+        extend_stay: 'Extend Stay',
+        other: 'Request'
+    })[type] || type;
 }
 
 function complaintCategoryLabel(category) {
@@ -2383,12 +2403,21 @@ function requestDisplayLabel(r) {
     return requestTypeLabel(r.type);
 }
 
-// Notes, ETA, preferred check-out time and optional photo attached to a request
-// (used by both guest and admin lists).
+// Notes, ETA, preferred check-out time, rating, and optional photo attached to a request.
 function requestDetailsHtml(r) {
     let html = '';
     if (r.type === 'checkout' && r.checkoutTime) {
         html += `<div class="request-meta-line">Preferred check-out time: <strong>${escapeHtml(formatTime12(r.checkoutTime))}</strong></div>`;
+    }
+    if (r.type === 'late_checkout' && r.requestedTime) {
+        html += `<div class="request-meta-line">Requested check-out time: <strong>${escapeHtml(formatTime12(r.requestedTime))}</strong></div>`;
+    }
+    if (r.type === 'extend_stay' && r.requestedDate) {
+        html += `<div class="request-meta-line">Requested new check-out: <strong>${escapeHtml(formatDisplayDate(r.requestedDate))}</strong></div>`;
+    }
+    if (r.rating >= 1 && r.rating <= 5) {
+        const stars = '\u2605'.repeat(r.rating) + '\u2606'.repeat(5 - r.rating);
+        html += `<div class="request-rating-line"><span class="rating-stars">${stars}</span> <span>${r.rating}/5 stay rating</span></div>`;
     }
     if (r.note) {
         html += `<div class="request-note">${escapeHtml(r.note)}</div>`;
@@ -2401,6 +2430,38 @@ function requestDetailsHtml(r) {
         html += `<img class="request-thumb" src="${escapeHtml(imgSrc)}" alt="Complaint photo" onclick="openImageLightbox(this.src)">`;
     }
     return html;
+}
+
+// 3-step live progress timeline for guests (Sent -> Confirmed -> Done).
+function requestTimelineHtml(r) {
+    const s = r.status || 'pending';
+    const isConfirmed = s === 'confirmed' || s === 'done';
+    const isDone = s === 'done';
+    const sentTime = r.createdAt ? formatRequestTime(r.createdAt) : '';
+    const confTime = r.confirmedAt ? formatRequestTime(r.confirmedAt) : '';
+    const doneTime = r.resolvedAt ? formatRequestTime(r.resolvedAt) : '';
+    const doneLabel = (r.type === 'late_checkout' || r.type === 'extend_stay') ? 'Closed' : 'Delivered';
+    return `
+        <div class="req-timeline" aria-label="Request progress">
+            <div class="req-step done">
+                <span class="req-step-dot"></span>
+                <span class="req-step-text">Sent</span>
+                ${sentTime ? `<span class="req-step-time">${escapeHtml(sentTime)}</span>` : ''}
+            </div>
+            <div class="req-step-line${isConfirmed ? ' filled' : ''}"></div>
+            <div class="req-step${isConfirmed ? ' done' : (s === 'pending' ? ' current' : '')}">
+                <span class="req-step-dot"></span>
+                <span class="req-step-text">Confirmed</span>
+                ${confTime ? `<span class="req-step-time">${escapeHtml(confTime)}</span>` : ''}
+            </div>
+            <div class="req-step-line${isDone ? ' filled' : ''}"></div>
+            <div class="req-step${isDone ? ' done' : (s === 'confirmed' ? ' current' : '')}">
+                <span class="req-step-dot"></span>
+                <span class="req-step-text">${doneLabel}</span>
+                ${doneTime ? `<span class="req-step-time">${escapeHtml(doneTime)}</span>` : ''}
+            </div>
+        </div>
+    `;
 }
 
 /* ============================================================================
@@ -2625,7 +2686,21 @@ async function submitServiceRequest(type) {
     }
 }
 
-/* ---------- Guest check-out request modal (preferred time + note) ---------- */
+/* ---------- Guest check-out request modal (preferred time, rating + note) ---------- */
+
+const RATING_LABELS = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very good', 5: 'Excellent' };
+
+function setCheckoutRating(val) {
+    checkoutRatingValue = (checkoutRatingValue === val) ? 0 : val;
+    document.querySelectorAll('#checkoutStarRating .star-btn').forEach(btn => {
+        const s = parseInt(btn.dataset.star, 10);
+        btn.classList.toggle('active', s <= checkoutRatingValue);
+    });
+    const label = document.getElementById('checkoutRatingLabel');
+    if (label) label.textContent = checkoutRatingValue ? RATING_LABELS[checkoutRatingValue] : '';
+    const prompt = document.getElementById('googleReviewPrompt');
+    if (prompt) prompt.style.display = checkoutRatingValue >= 4 ? 'block' : 'none';
+}
 
 function openCheckoutModal() {
     if (!guestBooking || !guestRoom || !authSession) return;
@@ -2641,6 +2716,12 @@ function openCheckoutModal() {
     const noteEl = document.getElementById('checkoutNote');
     if (timeEl) timeEl.value = standard;
     if (noteEl) noteEl.value = '';
+    checkoutRatingValue = 0;
+    document.querySelectorAll('#checkoutStarRating .star-btn').forEach(b => b.classList.remove('active'));
+    const label = document.getElementById('checkoutRatingLabel');
+    if (label) label.textContent = '';
+    const prompt = document.getElementById('googleReviewPrompt');
+    if (prompt) prompt.style.display = 'none';
     const hint = document.getElementById('checkoutStandardHint');
     if (hint) hint.textContent = 'Standard check-out time for this booking is ' + formatTime12(standard) + '. You can choose a different preferred time.';
     document.getElementById('checkoutModal').classList.add('active');
@@ -2685,6 +2766,9 @@ async function submitCheckoutRequest(event) {
             status: 'pending',
             createdAt: new Date().toISOString()
         };
+        if (checkoutRatingValue >= 1 && checkoutRatingValue <= 5) {
+            req.rating = checkoutRatingValue;
+        }
         await createRequest(req);
         showToast('Check-out requested');
         closeCheckoutModal();
@@ -2698,15 +2782,106 @@ async function submitCheckoutRequest(event) {
     }
 }
 
-/* ---------- Guest requests list (cancel pending requests) ---------- */
+/* ---------- Guest Late Check-out / Extend Stay request modal ---------- */
+
+function openStayRequestModal(type) {
+    if (!guestBooking || !guestRoom || !authSession) return;
+    currentStayRequestType = (type === 'extend_stay') ? 'extend_stay' : 'late_checkout';
+    const isExtend = currentStayRequestType === 'extend_stay';
+    const title = document.getElementById('stayRequestTitle');
+    if (title) title.textContent = isExtend ? 'Request Stay Extension' : 'Request Late Check-out';
+    document.getElementById('stayRequestLateFields').style.display = isExtend ? 'none' : 'block';
+    document.getElementById('stayRequestExtendFields').style.display = isExtend ? 'block' : 'none';
+    const noteEl = document.getElementById('stayRequestNote');
+    if (noteEl) noteEl.value = '';
+
+    if (isExtend) {
+        const minDate = addDays(guestBooking.checkOut, 1);
+        const dateEl = document.getElementById('stayRequestDate');
+        if (dateEl) { dateEl.min = minDate; dateEl.value = minDate; }
+        updateGuestExtendPreview();
+    } else {
+        const timeEl = document.getElementById('stayRequestTime');
+        if (timeEl) timeEl.value = '14:00';
+        const hint = document.getElementById('stayRequestLateHint');
+        if (hint) hint.textContent = 'Current check-out time is ' + formatTime12(guestBooking.checkOutTime || '11:00') + '.';
+    }
+    document.getElementById('stayRequestModal').classList.add('active');
+}
+
+function closeStayRequestModal() {
+    document.getElementById('stayRequestModal').classList.remove('active');
+}
+
+function updateGuestExtendPreview() {
+    const hint = document.getElementById('stayRequestExtendHint');
+    const dateEl = document.getElementById('stayRequestDate');
+    if (!hint || !dateEl || !guestBooking) return;
+    const extraNights = calculateNights(guestBooking.checkOut, dateEl.value);
+    if (extraNights <= 0) {
+        hint.textContent = 'Choose a date after ' + formatDisplayDate(guestBooking.checkOut) + '.';
+        return;
+    }
+    const rate = Number(guestBooking.pricePerNight) || 0;
+    const extraCost = rate > 0 ? (' (est. +' + formatRs(extraNights * rate) + ')') : '';
+    hint.textContent = '+' + extraNights + ' extra night' + (extraNights === 1 ? '' : 's') + extraCost + ' subject to availability.';
+}
+
+async function submitStayRequest(event) {
+    event.preventDefault();
+    if (!guestBooking || !guestRoom || !authSession || isSaving) return;
+    const isExtend = currentStayRequestType === 'extend_stay';
+    const note = (document.getElementById('stayRequestNote').value || '').trim();
+    const req = {
+        id: generateId(),
+        roomNumber: guestRoom.number,
+        roomId: guestRoom.id,
+        bookingId: guestBooking.id,
+        username: authSession.username,
+        type: currentStayRequestType,
+        note: note,
+        status: 'pending',
+        createdAt: new Date().toISOString()
+    };
+    if (isExtend) {
+        const d = document.getElementById('stayRequestDate').value;
+        if (!d || d <= guestBooking.checkOut) {
+            showToast('Choose a check-out date after ' + formatDisplayDate(guestBooking.checkOut), 'error');
+            return;
+        }
+        req.requestedDate = d;
+    } else {
+        const t = document.getElementById('stayRequestTime').value;
+        if (!t) {
+            showToast('Choose a preferred time', 'error');
+            return;
+        }
+        req.requestedTime = t;
+    }
+    isSaving = true;
+    const btn = document.getElementById('stayRequestSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    try {
+        await createRequest(req);
+        closeStayRequestModal();
+        showToast(isExtend ? 'Extension request sent' : 'Late check-out request sent');
+        renderGuestRequests();
+    } catch (err) {
+        console.error('Stay request error:', err);
+        showToast('Could not send request', 'error');
+    } finally {
+        isSaving = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Send Request'; }
+    }
+}
+
+/* ---------- Guest requests list (timeline + cancel pending) ---------- */
 
 function renderGuestRequests() {
     const container = document.getElementById('guestRequestsContainer');
     if (!container || !authSession || !guestBooking) return;
-    // Only requests for THIS booking are ever shown to a guest.
     const mine = cachedRequests
         .filter(r => r.bookingId === guestBooking.id)
-        // Completed complaints disappear (their photo has been deleted)
         .filter(r => !(r.type === 'complaint' && r.status === 'done'))
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     if (mine.length === 0) {
@@ -2718,6 +2893,7 @@ function renderGuestRequests() {
             <div class="device-info request-item-info">
                 <div class="device-user">${requestIconHtml(r)}<span>${escapeHtml(requestDisplayLabel(r))}</span></div>
                 <div class="device-meta">${escapeHtml(formatRequestTime(r.createdAt))}</div>
+                ${requestTimelineHtml(r)}
                 ${requestDetailsHtml(r)}
             </div>
             <div class="request-actions guest-request-actions">
@@ -2837,10 +3013,14 @@ function renderAdminRequests() {
         } else if (r.status === 'done') {
             actions += `<button class="btn btn-danger btn-sm" onclick="deleteRequestPermanently('${escapeHtml(r.id)}')">Delete</button>`;
         } else if (r.status === 'pending') {
-            actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
-            // Complaints can be completed straight from pending too.
-            if (isComplaint) {
-                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Confirm Done</button>`;
+            if (r.type === 'late_checkout' || r.type === 'extend_stay') {
+                actions += `<button class="btn btn-primary btn-sm" onclick="approveStayRequest('${escapeHtml(r.id)}')">Approve</button>`;
+                actions += `<button class="btn btn-secondary btn-sm" onclick="declineStayRequest('${escapeHtml(r.id)}')">Decline</button>`;
+            } else {
+                actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
+                if (isComplaint) {
+                    actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Confirm Done</button>`;
+                }
             }
         } else if (r.status === 'confirmed') {
             if (isComplaint) {
@@ -3003,4 +3183,569 @@ async function confirmCheckoutRequest(r) {
     renderRoomGrid();
     renderBookings();
     renderDashboard();
+}
+
+/* ============================================================================
+   Staff: Quick Walk-In Check-In (guest + booking in 1 step)
+   ============================================================================ */
+
+function showWalkInError(msg) {
+    const el = document.getElementById('walkInError');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.display = msg ? 'block' : 'none';
+}
+
+function openWalkInModal() {
+    const form = document.getElementById('walkInForm');
+    if (!form) return;
+    form.reset();
+    showWalkInError('');
+
+    const roomSelect = document.getElementById('walkInRoom');
+    const available = [...cachedRooms]
+        .filter(r => r.status === 'available')
+        .sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
+    roomSelect.innerHTML = '<option value="">Select available room</option>' +
+        available.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.number)} - ${escapeHtml(r.type)} ${escapeHtml(r.bedType)}</option>`).join('');
+
+    const today = getToday();
+    document.getElementById('walkInCheckIn').value = today;
+    document.getElementById('walkInCheckOut').value = addDays(today, 1);
+    document.getElementById('walkInPrice').value = '';
+    document.getElementById('walkInTotal').value = '';
+    document.getElementById('walkInAdvance').value = '';
+    document.getElementById('walkInModal').classList.add('active');
+}
+
+function closeWalkInModal() {
+    document.getElementById('walkInModal').classList.remove('active');
+}
+
+function onWalkInRoomChange() {
+    const roomId = document.getElementById('walkInRoom').value;
+    const room = getRoomById(roomId);
+    const priceInput = document.getElementById('walkInPrice');
+    if (room && Number(room.pricePerNight) > 0) {
+        priceInput.value = room.pricePerNight;
+    } else {
+        priceInput.value = '';
+    }
+    recalcWalkInTotal();
+}
+
+function recalcWalkInTotal() {
+    const price = Math.max(0, parseFloat(document.getElementById('walkInPrice').value) || 0);
+    const checkIn = document.getElementById('walkInCheckIn').value;
+    const checkOut = document.getElementById('walkInCheckOut').value;
+    if (price > 0 && checkIn && checkOut) {
+        const nights = calculateNights(checkIn, checkOut);
+        if (nights > 0) {
+            document.getElementById('walkInTotal').value = price * nights;
+        }
+    }
+}
+
+async function saveWalkInCheckIn(event) {
+    event.preventDefault();
+    if (isSaving) return;
+    showWalkInError('');
+
+    const name = document.getElementById('walkInName').value.trim();
+    const phone = document.getElementById('walkInPhone').value.trim();
+    const serialNo = document.getElementById('walkInSerialNo').value.trim();
+    const email = document.getElementById('walkInEmail').value.trim();
+    const notes = document.getElementById('walkInNotes').value.trim();
+    const roomId = document.getElementById('walkInRoom').value;
+    const checkIn = document.getElementById('walkInCheckIn').value;
+    const checkOut = document.getElementById('walkInCheckOut').value;
+    const pricePerNight = Math.max(0, parseFloat(document.getElementById('walkInPrice').value) || 0);
+    const totalPrice = Math.max(0, parseFloat(document.getElementById('walkInTotal').value) || 0);
+    const advancePaid = Math.max(0, parseFloat(document.getElementById('walkInAdvance').value) || 0);
+
+    if (!name || !phone || !serialNo) {
+        showWalkInError('Name, phone, and ID serial number are required.');
+        return;
+    }
+    if (!roomId) {
+        showWalkInError('Please select an available room.');
+        return;
+    }
+    if (!checkIn || !checkOut || checkOut <= checkIn) {
+        showWalkInError('Check-out date must be after the check-in date.');
+        return;
+    }
+
+    isSaving = true;
+    const btn = document.getElementById('walkInSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking in...'; }
+    try {
+        const avail = await isRoomAvailable(roomId, checkIn, checkOut, null);
+        if (!avail.available) {
+            const ref = (avail.conflict && avail.conflict.reference) ? (' (' + avail.conflict.reference + ')') : '';
+            showWalkInError('This room is already booked' + ref + ' for those dates.');
+            return;
+        }
+
+        const today = getToday();
+        const guest = {
+            id: generateId(),
+            name,
+            phone,
+            email,
+            serialNo,
+            notes,
+            activeRoomEmail: '',
+            createdAt: new Date().toISOString()
+        };
+        const booking = {
+            id: generateId(),
+            reference: nextBookingReference(),
+            status: checkIn <= today ? 'Checked-In' : 'Confirmed',
+            guestIds: [guest.id],
+            roomId,
+            checkIn,
+            checkOut,
+            checkInTime: '14:00',
+            checkOutTime: '11:00',
+            pricePerNight,
+            totalPrice,
+            advancePaid,
+            createdAt: new Date().toISOString()
+        };
+
+        await saveGuestData(guest);
+        await saveBookingData(booking);
+        await updateRoomStatusesFromBookings();
+        await syncGuestActiveRoomEmails([guest.id]);
+
+        const room = getRoomById(roomId);
+        closeWalkInModal();
+        showToast(name + ' checked into Room ' + (room ? room.number : ''));
+        renderDashboard();
+        renderGuests();
+        renderBookings();
+    } catch (err) {
+        console.error('Walk-in check-in error:', err);
+        showWalkInError('Could not complete walk-in check-in. Please try again.');
+    } finally {
+        isSaving = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Check In Guest'; }
+    }
+}
+
+/* ============================================================================
+   Staff: Printable Daily Guest Register (Police Verification / Arrivals)
+   ============================================================================ */
+
+function openDailyRegister(dateStr) {
+    const input = document.getElementById('registerDateInput');
+    if (input) input.value = dateStr || getToday();
+    renderDailyRegister();
+    document.getElementById('dailyRegisterOverlay').classList.add('active');
+    document.body.classList.add('register-view-open');
+}
+
+function closeDailyRegister() {
+    document.getElementById('dailyRegisterOverlay').classList.remove('active');
+    document.body.classList.remove('register-view-open');
+}
+
+function printDailyRegister() {
+    window.print();
+}
+
+function renderDailyRegister() {
+    const sheet = document.getElementById('dailyRegisterSheet');
+    const input = document.getElementById('registerDateInput');
+    if (!sheet) return;
+    const targetDate = (input && input.value) || getToday();
+
+    const rows = cachedBookings
+        .filter(b => b.status !== 'Cancelled' && targetDate >= b.checkIn && targetDate <= b.checkOut)
+        .sort((a, b) => {
+            const ra = getRoomById(a.roomId);
+            const rb = getRoomById(b.roomId);
+            return (parseInt(ra && ra.number, 10) || 0) - (parseInt(rb && rb.number, 10) || 0);
+        });
+
+    let guestCount = 0;
+    const tableRows = rows.map((b, idx) => {
+        const room = getRoomById(b.roomId);
+        const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+        const gs = gids.map(gid => cachedGuests.find(g => g.id === gid)).filter(Boolean);
+        guestCount += gs.length;
+        const names = gs.length ? gs.map(g => escapeHtml(g.name)).join('<br>') : '-';
+        const phones = gs.length ? gs.map(g => escapeHtml(g.phone || '-')).join('<br>') : '-';
+        const serials = gs.length ? gs.map(g => escapeHtml(g.serialNo || '-')).join('<br>') : '-';
+        return `
+            <tr>
+                <td>${idx + 1}</td>
+                <td class="mono">${escapeHtml(b.reference || '-')}</td>
+                <td class="mono"><strong>${room ? escapeHtml(room.number) : '-'}</strong></td>
+                <td>${names}</td>
+                <td class="mono">${phones}</td>
+                <td class="mono">${serials}</td>
+                <td>${formatDisplayDate(b.checkIn)}<br><small>${escapeHtml(formatTime12(b.checkInTime || ''))}</small></td>
+                <td>${formatDisplayDate(b.checkOut)}<br><small>${escapeHtml(formatTime12(b.checkOutTime || ''))}</small></td>
+                <td>${escapeHtml(b.status || 'Confirmed')}</td>
+                <td class="register-sig-cell"></td>
+            </tr>`;
+    }).join('');
+
+    sheet.innerHTML = `
+        <div class="id-sheet-header">
+            <div>
+                <div class="id-sheet-brand">Hotel Classic &middot; Rajgir, Bihar &mdash; Daily Guest Register</div>
+                <h2>${escapeHtml(formatDisplayDate(targetDate))}</h2>
+                <div class="id-sheet-address">Dharamshala Road, near Bus Stand, Nalanda 803116</div>
+            </div>
+            <div class="id-sheet-meta">
+                <div><strong>Printed:</strong> ${escapeHtml(new Date().toLocaleString('en-IN'))}</div>
+                <div><strong>Occupied Rooms:</strong> ${rows.length} / ${cachedRooms.length}</div>
+                <div><strong>Total Guests:</strong> ${guestCount}</div>
+            </div>
+        </div>
+        ${rows.length === 0
+            ? '<div class="empty-state">No guests registered for this date.</div>'
+            : `<table class="register-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Ref</th>
+                        <th>Room</th>
+                        <th>Guest Name(s)</th>
+                        <th>Phone</th>
+                        <th>ID Serial No</th>
+                        <th>Check-in</th>
+                        <th>Check-out</th>
+                        <th>Status</th>
+                        <th>Signature</th>
+                    </tr>
+                </thead>
+                <tbody>${tableRows}</tbody>
+            </table>`
+        }
+    `;
+}
+
+/* ============================================================================
+   Staff: Stay Extension & Room Swap (from Room Modal)
+   ============================================================================ */
+
+function getActiveBookingForRoom(roomId) {
+    const today = getToday();
+    return cachedBookings.find(b =>
+        b.roomId === roomId &&
+        b.status !== 'Cancelled' &&
+        b.status !== 'Checked-Out' &&
+        today >= b.checkIn &&
+        today <= b.checkOut
+    ) || null;
+}
+
+function showStayActionError(msg) {
+    const el = document.getElementById('stayActionError');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.display = msg ? 'block' : 'none';
+}
+
+function openStayActionModal(mode) {
+    if (!currentRoomId) return;
+    const room = getRoomById(currentRoomId);
+    const booking = getActiveBookingForRoom(currentRoomId);
+    if (!room || !booking) {
+        showToast('No active booking found for this room', 'error');
+        return;
+    }
+
+    currentStayActionMode = mode === 'swap' ? 'swap' : 'extend';
+    showStayActionError('');
+    const isSwap = currentStayActionMode === 'swap';
+    document.getElementById('stayActionTitle').textContent = isSwap ? 'Swap Room' : 'Extend Stay';
+    document.getElementById('stayExtendFields').style.display = isSwap ? 'none' : 'block';
+    document.getElementById('staySwapFields').style.display = isSwap ? 'block' : 'none';
+    document.getElementById('stayActionSubmitBtn').textContent = isSwap ? 'Move Guest' : 'Extend Stay';
+    document.getElementById('stayActionSummary').innerHTML =
+        `<strong>Room ${escapeHtml(room.number)}</strong> &mdash; Ref <span class="mono">${escapeHtml(booking.reference || '-')}</span> (Current check-out: ${escapeHtml(formatDisplayDate(booking.checkOut))})`;
+
+    if (isSwap) {
+        const swapSelect = document.getElementById('swapNewRoom');
+        const options = [...cachedRooms]
+            .filter(r => r.id !== room.id && r.status === 'available')
+            .sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
+        swapSelect.innerHTML = '<option value="">Select available room</option>' +
+            options.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.number)} - ${escapeHtml(r.type)} ${escapeHtml(r.bedType)}</option>`).join('');
+    } else {
+        const minDate = addDays(booking.checkOut, 1);
+        const dateEl = document.getElementById('extendNewCheckOut');
+        dateEl.min = minDate;
+        dateEl.value = minDate;
+        updateExtendPreview();
+    }
+
+    document.getElementById('stayActionModal').classList.add('active');
+}
+
+function closeStayActionModal() {
+    document.getElementById('stayActionModal').classList.remove('active');
+}
+
+function updateExtendPreview() {
+    const booking = getActiveBookingForRoom(currentRoomId);
+    const dateEl = document.getElementById('extendNewCheckOut');
+    const totalEl = document.getElementById('extendNewTotal');
+    const hint = document.getElementById('extendPreviewHint');
+    if (!booking || !dateEl || !hint) return;
+    const extraNights = calculateNights(booking.checkOut, dateEl.value);
+    if (extraNights <= 0) {
+        hint.textContent = 'Select a date after ' + formatDisplayDate(booking.checkOut) + '.';
+        return;
+    }
+    const rate = Number(booking.pricePerNight) || 0;
+    const added = extraNights * rate;
+    const newTotal = (Number(booking.totalPrice) || 0) + added;
+    if (totalEl) totalEl.value = newTotal;
+    hint.textContent = '+' + extraNights + ' night' + (extraNights === 1 ? '' : 's') + (rate > 0 ? (' (+' + formatRs(added) + ' at ' + formatRs(rate) + '/night)') : '');
+}
+
+async function submitStayAction(event) {
+    event.preventDefault();
+    if (!currentRoomId || isSaving) return;
+    const room = getRoomById(currentRoomId);
+    const booking = getActiveBookingForRoom(currentRoomId);
+    if (!room || !booking) return;
+
+    showStayActionError('');
+    isSaving = true;
+    const btn = document.getElementById('stayActionSubmitBtn');
+    if (btn) btn.disabled = true;
+    try {
+        if (currentStayActionMode === 'extend') {
+            const newCheckOut = document.getElementById('extendNewCheckOut').value;
+            const newTotal = Math.max(0, parseFloat(document.getElementById('extendNewTotal').value) || 0);
+            if (!newCheckOut || newCheckOut <= booking.checkOut) {
+                showStayActionError('New check-out date must be after ' + formatDisplayDate(booking.checkOut) + '.');
+                return;
+            }
+            const avail = await isRoomAvailable(booking.roomId, booking.checkOut, newCheckOut, booking.id);
+            if (!avail.available) {
+                const ref = (avail.conflict && avail.conflict.reference) ? (' (' + avail.conflict.reference + ')') : '';
+                showStayActionError('Cannot extend: room is booked' + ref + ' during those extra dates.');
+                return;
+            }
+            const updated = { ...booking, checkOut: newCheckOut, totalPrice: newTotal };
+            await saveBookingData(updated);
+            closeStayActionModal();
+            closeRoomModal();
+            showToast('Stay extended to ' + formatDisplayDate(newCheckOut));
+        } else {
+            const newRoomId = document.getElementById('swapNewRoom').value;
+            const oldStatus = document.getElementById('swapOldRoomStatus').value || 'cleaning';
+            if (!newRoomId) {
+                showStayActionError('Please choose a destination room.');
+                return;
+            }
+            const newRoom = getRoomById(newRoomId);
+            if (!newRoom) return;
+            const today = getToday();
+            const avail = await isRoomAvailable(newRoomId, today, booking.checkOut, booking.id);
+            if (!avail.available) {
+                const ref = (avail.conflict && avail.conflict.reference) ? (' (' + avail.conflict.reference + ')') : '';
+                showStayActionError('Room ' + newRoom.number + ' is already booked' + ref + ' before check-out.');
+                return;
+            }
+            const oldRoomNumber = room.number;
+            const updated = { ...booking, roomId: newRoomId };
+            await saveBookingData(updated);
+            await updateRoomStatus(room.id, oldStatus);
+            await updateRoomStatus(newRoom.id, 'occupied');
+            if (oldRoomNumber) {
+                await Security.revokeSessionsForUser('room' + oldRoomNumber, 'room_swap');
+            }
+            const gids = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+            await syncGuestActiveRoomEmails(gids);
+            closeStayActionModal();
+            closeRoomModal();
+            showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + newRoom.number);
+        }
+        renderDashboard();
+        renderBookings();
+    } catch (err) {
+        console.error('Stay action error:', err);
+        showStayActionError('Could not save change. Please try again.');
+    } finally {
+        isSaving = false;
+        if (btn) btn.disabled = false;
+    }
+}
+
+/* ============================================================================
+   Staff: Front Desk Shift Handoff Log (pinned notes)
+   ============================================================================ */
+
+function populateShiftNoteRooms() {
+    const select = document.getElementById('shiftNoteRoom');
+    if (!select) return;
+    const prev = select.value;
+    const sorted = [...cachedRooms].sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
+    select.innerHTML = '<option value="">General</option>' +
+        sorted.map(r => `<option value="${escapeHtml(r.number)}">Room ${escapeHtml(r.number)}</option>`).join('');
+    if (prev) select.value = prev;
+}
+
+function renderShiftNotes() {
+    populateShiftNoteRooms();
+    const list = document.getElementById('shiftNotesList');
+    if (!list) return;
+    const sorted = [...(cachedShiftNotes || [])].sort((a, b) => {
+        if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1;
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+    if (sorted.length === 0) {
+        list.innerHTML = '<div class="activity-empty">No shift notes yet. Add a reminder for the front desk.</div>';
+        return;
+    }
+    list.innerHTML = sorted.map(n => `
+        <div class="shift-note-item${n.pinned ? ' pinned' : ''}${n.done ? ' done' : ''}">
+            <div class="shift-note-main">
+                <input type="checkbox" class="shift-note-check" ${n.done ? 'checked' : ''} onchange="toggleShiftNoteDone('${escapeHtml(n.id)}', this.checked)" aria-label="Mark note done">
+                <div class="shift-note-body">
+                    <div class="shift-note-text">${escapeHtml(n.text)}</div>
+                    <div class="shift-note-meta">
+                        ${n.pinned ? '<span class="shift-pin-tag">Pinned</span>' : ''}
+                        ${n.roomNumber ? `<span class="req-room-chip">Rm ${escapeHtml(n.roomNumber)}</span>` : ''}
+                        <span>${escapeHtml(formatRequestTime(n.createdAt))}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="shift-note-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="toggleShiftNotePin('${escapeHtml(n.id)}')">${n.pinned ? 'Unpin' : 'Pin'}</button>
+                <button type="button" class="btn-icon btn-icon--danger" onclick="deleteShiftNote('${escapeHtml(n.id)}')" title="Delete note" aria-label="Delete note">${UI_ICONS.trash}</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function addShiftNote(event) {
+    event.preventDefault();
+    const textEl = document.getElementById('shiftNoteText');
+    const text = (textEl && textEl.value || '').trim();
+    if (!text) return;
+    const roomNumber = document.getElementById('shiftNoteRoom').value || '';
+    const pinned = Boolean(document.getElementById('shiftNotePin').checked);
+    try {
+        await saveShiftNoteData({
+            id: generateId(),
+            text,
+            roomNumber,
+            pinned,
+            done: false,
+            author: (authSession && authSession.username) || 'admin',
+            createdAt: new Date().toISOString()
+        });
+        textEl.value = '';
+        document.getElementById('shiftNotePin').checked = false;
+        renderShiftNotes();
+        showToast('Note added to Front Desk Log');
+    } catch (err) {
+        console.error('Shift note save error:', err);
+        showToast('Could not save note', 'error');
+    }
+}
+
+async function toggleShiftNoteDone(noteId, done) {
+    try {
+        await updateShiftNoteData(noteId, { done: Boolean(done) });
+        renderShiftNotes();
+    } catch (err) {
+        console.error('Shift note toggle error:', err);
+        showToast('Could not update note', 'error');
+    }
+}
+
+async function toggleShiftNotePin(noteId) {
+    const n = cachedShiftNotes.find(x => x.id === noteId);
+    if (!n) return;
+    try {
+        await updateShiftNoteData(noteId, { pinned: !n.pinned });
+        renderShiftNotes();
+    } catch (err) {
+        console.error('Shift note pin error:', err);
+        showToast('Could not update note', 'error');
+    }
+}
+
+async function deleteShiftNote(noteId) {
+    if (!(await showConfirmDialog('Delete this front desk note?'))) return;
+    try {
+        await deleteShiftNoteData(noteId);
+        renderShiftNotes();
+        showToast('Note deleted');
+    } catch (err) {
+        console.error('Shift note delete error:', err);
+        showToast('Could not delete note', 'error');
+    }
+}
+
+/* ============================================================================
+   Admin: 1-Click Approve / Decline for Late Check-out & Extend Stay Requests
+   ============================================================================ */
+
+async function approveStayRequest(requestId) {
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (!r) return;
+    const booking = r.bookingId ? getBookingById(r.bookingId) : null;
+    if (!booking) {
+        showToast('Linked booking not found', 'error');
+        return;
+    }
+    try {
+        if (r.type === 'late_checkout') {
+            const newTime = r.requestedTime || '14:00';
+            await saveBookingData({ ...booking, checkOutTime: newTime });
+            await updateRequestStatus(r.id, 'confirmed', 'Approved — new check-out time is ' + formatTime12(newTime));
+            showToast('Late check-out approved for Room ' + r.roomNumber);
+        } else if (r.type === 'extend_stay') {
+            const newDate = r.requestedDate;
+            if (!newDate || newDate <= booking.checkOut) {
+                showToast('Requested date must be after current check-out', 'error');
+                return;
+            }
+            const avail = await isRoomAvailable(booking.roomId, booking.checkOut, newDate, booking.id);
+            if (!avail.available) {
+                const ref = (avail.conflict && avail.conflict.reference) ? (' (' + avail.conflict.reference + ')') : '';
+                showToast('Cannot approve: Room ' + r.roomNumber + ' is booked' + ref + ' during those dates', 'error');
+                return;
+            }
+            const extraNights = calculateNights(booking.checkOut, newDate);
+            const rate = Number(booking.pricePerNight) || 0;
+            const newTotal = (Number(booking.totalPrice) || 0) + (extraNights * rate);
+            await saveBookingData({ ...booking, checkOut: newDate, totalPrice: newTotal });
+            await updateRequestStatus(r.id, 'confirmed', 'Approved — stay extended to ' + formatDisplayDate(newDate));
+            showToast('Stay extended for Room ' + r.roomNumber);
+        }
+        await loadRequests();
+        renderDashboard();
+        renderBookings();
+    } catch (err) {
+        console.error('Approve stay request error:', err);
+        showToast('Could not approve request', 'error');
+    }
+}
+
+async function declineStayRequest(requestId) {
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (!r) return;
+    if (!(await showConfirmDialog('Decline this ' + requestTypeLabel(r.type).toLowerCase() + ' request for Room ' + r.roomNumber + '?'))) return;
+    try {
+        await updateRequestStatus(r.id, 'done', 'Unable to accommodate — please contact the front desk');
+        showToast('Request declined');
+        await loadRequests();
+    } catch (err) {
+        console.error('Decline stay request error:', err);
+        showToast('Could not decline request', 'error');
+    }
 }

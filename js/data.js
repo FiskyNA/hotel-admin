@@ -434,3 +434,39 @@ async function purgeResolvedComplaintImages() {
         } catch (e) { /* ignore individual cleanup errors */ }
     }
 }
+
+/* ============================================================================
+   Front-desk shift handoff notes (admin only)
+   ============================================================================ */
+
+let cachedShiftNotes = [];
+
+async function getShiftNotes() {
+    try {
+        const snapshot = await db.collection('shiftNotes').get();
+        cachedShiftNotes = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+    } catch (e) {
+        console.warn('Could not load shift notes', e);
+        cachedShiftNotes = [];
+    }
+    return cachedShiftNotes;
+}
+
+async function saveShiftNoteData(note) {
+    await db.collection('shiftNotes').doc(note.id).set(note);
+    const idx = cachedShiftNotes.findIndex(n => n.id === note.id);
+    if (idx !== -1) cachedShiftNotes[idx] = note;
+    else cachedShiftNotes.push(note);
+    return note;
+}
+
+async function updateShiftNoteData(noteId, updates) {
+    await db.collection('shiftNotes').doc(noteId).update(updates);
+    const n = cachedShiftNotes.find(x => x.id === noteId);
+    if (n) Object.assign(n, updates);
+}
+
+async function deleteShiftNoteData(noteId) {
+    await db.collection('shiftNotes').doc(noteId).delete();
+    cachedShiftNotes = cachedShiftNotes.filter(n => n.id !== noteId);
+}

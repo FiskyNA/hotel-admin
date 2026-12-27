@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isSafeRequestType(t) {
-      return t in ['towel', 'water', 'chai', 'checkout', 'complaint', 'other'];
+      return t in ['towel', 'water', 'chai', 'checkout', 'complaint', 'late_checkout', 'extend_stay', 'other'];
     }
 
     // Helper: check that a booking belongs to the signed-in room user AND is active.
@@ -113,13 +113,17 @@ service cloud.firestore {
           && (!('category' in request.resource.data) || validShortStr(request.resource.data.category, 40))
           && (!('categoryLabel' in request.resource.data) || validShortStr(request.resource.data.categoryLabel, 60))
           && (!('checkoutTime' in request.resource.data) || validShortStr(request.resource.data.checkoutTime, 16))
+          && (!('requestedTime' in request.resource.data) || validShortStr(request.resource.data.requestedTime, 16))
+          && (!('requestedDate' in request.resource.data) || validShortStr(request.resource.data.requestedDate, 20))
+          && (!('rating' in request.resource.data) || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5))
           && (!('note' in request.resource.data) || validShortStr(request.resource.data.note, 2000))
           && (!('image' in request.resource.data) || validShortStr(request.resource.data.image, 650000))
           && activeBookingMatchesUser(request.resource.data.bookingId)
           && request.resource.data.keys().hasOnly([
             'id', 'roomNumber', 'roomId', 'bookingId', 'username',
             'type', 'category', 'categoryLabel', 'note', 'image',
-            'checkoutTime', 'status', 'createdAt'
+            'checkoutTime', 'requestedTime', 'requestedDate', 'rating',
+            'status', 'createdAt'
           ])
         );
 
@@ -157,6 +161,11 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- shiftNotes (admin front-desk log) ----------
+    match /shiftNotes/{noteId} {
+      allow read, create, update, delete: if isAdmin();
     }
 
     // ---------- deny everything else ----------
