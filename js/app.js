@@ -1111,6 +1111,21 @@ function showLoginError(message) {
     errorEl.style.display = 'block';
 }
 
+// Show/hide the password on the login screen via the eye button.
+function togglePasswordVisibility() {
+    const input = document.getElementById('loginPassword');
+    const btn = document.getElementById('togglePassword');
+    const eyeOpen = document.getElementById('eyeOpenIcon');
+    const eyeOff = document.getElementById('eyeOffIcon');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    if (eyeOpen) eyeOpen.style.display = show ? 'none' : 'block';
+    if (eyeOff) eyeOff.style.display = show ? 'block' : 'none';
+    if (btn) btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    input.focus();
+}
+
 function updateTopbar(session) {
     const right = document.getElementById('topbarRight');
     const userEl = document.getElementById('topbarUser');
