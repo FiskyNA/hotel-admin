@@ -2509,8 +2509,14 @@ a:focus-visible {
 }
 
 .booking-guest-filter input {
-    flex: 1;
+    flex: 1 1 auto;
+    width: auto;
     min-width: 0;
+}
+
+.booking-guest-filter select {
+    flex: 0 0 auto;
+    width: auto;
 }
 
 .guest-checkbox-list {

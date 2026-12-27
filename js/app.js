@@ -1414,7 +1414,9 @@ function populateGuestCheckboxes(selectedIds) {
     });
 
     const filtered = cachedGuests.filter(g => {
-        const matchesSearch = g.name.toLowerCase().includes(search) || g.phone.includes(search);
+        const name = (g.name || '').toLowerCase();
+        const phone = String(g.phone || '');
+        const matchesSearch = name.includes(search) || phone.includes(search);
         if (!matchesSearch) return false;
         if (filter === 'never-booked') return !guestIdsWithBookings.has(g.id) || selected.includes(g.id);
         return true;
