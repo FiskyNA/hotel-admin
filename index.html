@@ -216,13 +216,9 @@
                             <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
                             <span>New Guest</span>
                         </button>
-                        <button class="btn btn-secondary" onclick="openBookingModal()">
+                        <button class="btn btn-primary" onclick="openBookingModal()">
                             <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                             <span>New Booking</span>
-                        </button>
-                        <button class="btn btn-primary" onclick="openWalkInModal()">
-                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
-                            <span>Walk-In Check-In</span>
                         </button>
                     </div>
                 </div>
@@ -1044,79 +1040,6 @@
         </div>
     </div>
 
-    <!-- Quick Walk-In Check-In Modal (admin: guest + booking in 1 step) -->
-    <div class="modal-overlay" id="walkInModal">
-        <div class="modal">
-            <div class="modal-header">
-                <h2>Walk-In Check-In</h2>
-                <button type="button" class="modal-close" onclick="closeWalkInModal()" aria-label="Close">&times;</button>
-            </div>
-            <form id="walkInForm" onsubmit="saveWalkInCheckIn(event)">
-                <div id="walkInError" class="inline-error" role="alert" style="display:none;"></div>
-                <div class="form-group">
-                    <label for="walkInName">Guest Full Name</label>
-                    <input type="text" id="walkInName" required placeholder="Full name">
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="walkInPhone">Phone</label>
-                        <input type="tel" id="walkInPhone" required placeholder="Phone number">
-                    </div>
-                    <div class="form-group">
-                        <label for="walkInSerialNo">Serial No (ID Number)</label>
-                        <input type="text" id="walkInSerialNo" required placeholder="Gov ID or register no">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="walkInEmail">Email (optional)</label>
-                        <input type="email" id="walkInEmail" placeholder="Optional">
-                    </div>
-                    <div class="form-group">
-                        <label for="walkInRoom">Room</label>
-                        <select id="walkInRoom" required onchange="onWalkInRoomChange()">
-                            <option value="">Select available room</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="walkInCheckIn">Check-in Date</label>
-                        <input type="date" id="walkInCheckIn" required onchange="recalcWalkInTotal()">
-                    </div>
-                    <div class="form-group">
-                        <label for="walkInCheckOut">Check-out Date</label>
-                        <input type="date" id="walkInCheckOut" required onchange="recalcWalkInTotal()">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="walkInPrice">Price / Night (&#8377;)</label>
-                        <input type="number" id="walkInPrice" min="0" placeholder="0" oninput="recalcWalkInTotal()">
-                    </div>
-                    <div class="form-group">
-                        <label for="walkInTotal">Total Price (&#8377;)</label>
-                        <input type="number" id="walkInTotal" min="0" placeholder="0">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="walkInAdvance">Advance Paid (&#8377;)</label>
-                        <input type="number" id="walkInAdvance" min="0" placeholder="0">
-                    </div>
-                    <div class="form-group">
-                        <label for="walkInNotes">Notes (optional)</label>
-                        <input type="text" id="walkInNotes" placeholder="Optional note">
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeWalkInModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary" id="walkInSubmitBtn">Check In Guest</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- Staff Stay Extension / Room Swap Modal -->
     <div class="modal-overlay" id="stayActionModal">
         <div class="modal modal-sm">
@@ -1228,11 +1151,11 @@
         </div>
     </div>
 
-    <script src="js/utils.js?v=20261227c"></script>
-    <script src="js/firebase-config.js?v=20261227c"></script>
-    <script src="js/credentials.js?v=20261227c"></script>
-    <script src="js/security.js?v=20261227c"></script>
-    <script src="js/data.js?v=20261227c"></script>
-    <script src="js/app.js?v=20261227c"></script>
+    <script src="js/utils.js?v=20261227d"></script>
+    <script src="js/firebase-config.js?v=20261227d"></script>
+    <script src="js/credentials.js?v=20261227d"></script>
+    <script src="js/security.js?v=20261227d"></script>
+    <script src="js/data.js?v=20261227d"></script>
+    <script src="js/app.js?v=20261227d"></script>
 </body>
 </html>
