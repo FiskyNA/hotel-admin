@@ -67,7 +67,11 @@ async function updateRoomStatus(roomId, status) {
 
 async function getGuests() {
     const snapshot = await db.collection('guests').get();
-    cachedGuests = snapshot.docs.map(doc => doc.data());
+    const decrypted = [];
+    for (const doc of snapshot.docs) {
+        decrypted.push(await Security.decryptFields(doc.data(), Security.SENSITIVE_FIELDS));
+    }
+    cachedGuests = decrypted;
     return cachedGuests;
 }
 
@@ -76,7 +80,9 @@ function getGuestById(id) {
 }
 
 async function saveGuestData(guest) {
-    await db.collection('guests').doc(guest.id).set(guest);
+    const toPersist = await Security.encryptFields(guest, Security.SENSITIVE_FIELDS);
+    await db.collection('guests').doc(guest.id).set(toPersist);
+    // keep cache in plaintext so the UI works directly
     const index = cachedGuests.findIndex(g => g.id === guest.id);
     if (index !== -1) {
         cachedGuests[index] = guest;

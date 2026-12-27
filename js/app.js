@@ -6,6 +6,7 @@ let currentRoomId = null;
 let currentBookingFilter = 'all';
 let draftTimers = {};
 let isSaving = false;
+let authSession = null;
 
 function saveDraft(key, data) {
     try {
@@ -77,6 +78,16 @@ function renderBalance(total, advance) {
 document.addEventListener('DOMContentLoaded', async function() {
     setupNavigation();
     setupSidebarToggle();
+    setupLogin();
+    authSession = await Security.loadSession();
+    if (!authSession) {
+        document.getElementById('loginScreen').classList.add('active');
+        document.getElementById('appLayout').style.display = 'none';
+        return;
+    }
+    document.getElementById('loginScreen').classList.remove('active');
+    document.getElementById('appLayout').style.display = 'flex';
+    updateTopbar(authSession);
     try {
         await initRooms();
         await loadAllData();
@@ -103,6 +114,7 @@ function setupNavigation() {
             if (page === 'dashboard') renderDashboard();
             if (page === 'guests') renderGuests();
             if (page === 'bookings') renderBookings();
+            if (page === 'devices') loadDevices();
         });
     });
 }
@@ -973,4 +985,147 @@ async function checkoutRoom() {
     renderTodayActivity();
     renderBookings();
     renderDashboard();
+}
+
+/* ============================================================================
+   Authentication & Security UI
+   ============================================================================ */
+
+function setupLogin() {
+    const form = document.getElementById('loginForm');
+    const btn = document.getElementById('loginBtn');
+    const errorEl = document.getElementById('loginError');
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        btn.textContent = 'Signing in...';
+        errorEl.style.display = 'none';
+
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value;
+
+        try {
+            // --- Firewall / DDoS: rate-limit login attempts per account ---
+            const rateKey = 'login:' + username.toLowerCase();
+            const limit = Security.checkRateLimit(rateKey);
+            if (!limit.allowed) {
+                showLoginError('Too many login attempts. Please try again later.');
+                btn.disabled = false;
+                btn.textContent = 'Sign In';
+                return;
+            }
+
+            const cred = getCredential(username);
+            if (!cred) {
+                // Unknown account: still count as a failure to thwart enumeration
+                Security.recordFailure(rateKey);
+                showLoginError('Invalid credentials or account locked. Please try again later.');
+                btn.disabled = false;
+                btn.textContent = 'Sign In';
+                return;
+            }
+
+            // Compare passwords. Both are already in memory at login time;
+            // encryption (AES-GCM with random IV) is for data at rest in
+            // Firestore, not for login comparison — using encrypted output
+            // here would never match because the IV differs each time.
+            const match = (password === cred.password);
+
+            if (!match) {
+                Security.recordFailure(rateKey);
+                showLoginError('Invalid credentials or account locked. Please try again later.');
+                btn.disabled = false;
+                btn.textContent = 'Sign In';
+                return;
+            }
+
+            // Success: clear failures, create session, enter the app
+            Security.clearRateLimit(rateKey);
+            await Security.createSession(username, cred.role);
+            authSession = Security.getCurrentSession();
+
+            document.getElementById('loginScreen').classList.remove('active');
+            document.getElementById('appLayout').style.display = 'flex';
+            updateTopbar(authSession);
+
+            await initRooms();
+            await loadAllData();
+            await updateRoomStatusesFromBookings();
+            renderDashboard();
+
+            showToast('Welcome back, ' + cred.displayName);
+        } catch (err) {
+            console.error('Login error', err);
+            // One generic message for every failure (no enumeration)
+            showLoginError('Invalid credentials or account locked. Please try again later.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Sign In';
+        }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+        await Security.logout();
+    });
+}
+
+function showLoginError(message) {
+    // Every login failure shows the exact same text (no account enumeration)
+    const errorEl = document.getElementById('loginError');
+    errorEl.textContent = message;
+    errorEl.style.display = 'block';
+}
+
+function updateTopbar(session) {
+    const right = document.getElementById('topbarRight');
+    const userEl = document.getElementById('topbarUser');
+    const navDevices = document.getElementById('navDevices');
+    if (session) {
+        right.style.display = 'flex';
+        userEl.textContent = (session.role === 'admin' ? 'Admin: ' : 'Room: ') + escapeHtml(session.username);
+        // Only admin sees device management & direct check-in control
+        if (session.role === 'admin') {
+            navDevices.style.display = 'flex';
+        }
+    } else {
+        right.style.display = 'none';
+        navDevices.style.display = 'none';
+    }
+}
+
+async function loadDevices() {
+    if (!authSession) return;
+    const devices = await Security.getLoggedInDevices(authSession.username);
+    const container = document.getElementById('devicesContainer');
+    if (!devices || devices.length === 0) {
+        container.innerHTML = '<div class="empty-state">No active sessions found.</div>';
+        return;
+    }
+    container.innerHTML = devices.map(d => {
+        const active = d.active !== false;
+        const date = new Date(d.loginAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+        const isOwn = d.sessionId === (authSession && authSession.sessionId);
+        return `
+            <div class="device-item">
+                <div class="device-info">
+                    <div class="device-user">${escapeHtml(d.username)}</div>
+                    <div class="device-meta">${escapeHtml(d.deviceId)} &bull; ${escapeHtml(d.platform)} &bull; ${escapeHtml(date)}</div>
+                </div>
+                <div>
+                    <span class="device-badge ${active ? 'active' : 'inactive'}">${active ? 'Active' : 'Revoked'}</span>
+                    ${active && !isOwn
+                        ? `<button class="btn btn-danger btn-sm" onclick="revokeDevice('${escapeHtml(d.sessionId)}')">Revoke</button>`
+                        : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function revokeDevice(sessionId) {
+    if (!(await showConfirmDialog('Revoke this device session? The user will be signed out.'))) return;
+    await Security.revokeDevice(sessionId);
+    showToast('Device revoked');
+    await loadDevices();
 }
