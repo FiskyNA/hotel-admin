@@ -281,7 +281,7 @@
                 <div class="page-header">
                     <div>
                         <h1>Requests</h1>
-                        <p>Service requests and check-out requests from rooms.</p>
+                        <p>Service requests, complaints and check-out requests from rooms.</p>
                     </div>
                     <button class="btn btn-primary" onclick="loadRequests()">&#8635; Refresh</button>
                 </div>
@@ -356,6 +356,12 @@
                 </div>
 
                 <div class="card">
+                    <h2 class="card-title">Report a Problem</h2>
+                    <p class="card-hint">Something broken, leaking or not working? File a complaint and the front desk will look into it. You can add a photo too.</p>
+                    <button class="btn btn-primary" onclick="openComplaintModal()">&#128221; File a Complaint</button>
+                </div>
+
+                <div class="card">
                     <h2 class="card-title">Check-out</h2>
                     <p class="card-hint">When you're ready to leave, request a check-out. The front desk will confirm it and your session will end automatically.</p>
                     <button class="btn btn-danger" onclick="submitServiceRequest('checkout')">Request Check-out</button>
@@ -367,7 +373,7 @@
                 <div class="page-header">
                     <div>
                         <h1>My Requests</h1>
-                        <p>Track your service requests and check-out status.</p>
+                        <p>Track your service requests, complaints and check-out status.</p>
                     </div>
                 </div>
                 <div class="card">
@@ -569,6 +575,73 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Complaint Modal (room users) -->
+    <div class="modal-overlay" id="complaintModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>File a Complaint</h2>
+                <button type="button" class="modal-close" onclick="closeComplaintModal()">&times;</button>
+            </div>
+            <form id="complaintForm" onsubmit="submitComplaint(event)">
+                <div class="form-group">
+                    <label>What is the problem about?</label>
+                    <div class="complaint-cat-grid" id="complaintCategories">
+                        <button type="button" class="complaint-cat" data-category="electrical" onclick="selectComplaintCategory('electrical', this)">
+                            <span class="complaint-cat-icon">&#128161;</span>
+                            <span>Electrical / Lights</span>
+                        </button>
+                        <button type="button" class="complaint-cat" data-category="plumbing" onclick="selectComplaintCategory('plumbing', this)">
+                            <span class="complaint-cat-icon">&#128703;</span>
+                            <span>Plumbing / Water</span>
+                        </button>
+                        <button type="button" class="complaint-cat" data-category="ac" onclick="selectComplaintCategory('ac', this)">
+                            <span class="complaint-cat-icon">&#10052;</span>
+                            <span>AC / Fan / Cooling</span>
+                        </button>
+                        <button type="button" class="complaint-cat" data-category="cleanliness" onclick="selectComplaintCategory('cleanliness', this)">
+                            <span class="complaint-cat-icon">&#129529;</span>
+                            <span>Cleanliness</span>
+                        </button>
+                        <button type="button" class="complaint-cat" data-category="damage" onclick="selectComplaintCategory('damage', this)">
+                            <span class="complaint-cat-icon">&#128296;</span>
+                            <span>Broken / Damaged</span>
+                        </button>
+                        <button type="button" class="complaint-cat" data-category="other" onclick="selectComplaintCategory('other', this)">
+                            <span class="complaint-cat-icon">&#128221;</span>
+                            <span>Other</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="complaintNote" id="complaintNoteLabel">Add details (optional)</label>
+                    <textarea id="complaintNote" rows="4" placeholder="e.g. The bathroom tap is leaking since morning"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Add a photo (optional)</label>
+                    <div class="upload-area" onclick="document.getElementById('complaintImage').click()">
+                        <input type="file" id="complaintImage" accept="image/*" onchange="handleComplaintImage(event)" style="display:none">
+                        <div class="upload-placeholder" id="complaintImagePlaceholder">
+                            <span class="upload-icon">&#128247;</span>
+                            <span>Tap to add a photo (e.g. a broken wall)</span>
+                        </div>
+                        <img id="complaintImagePreview" class="upload-preview" style="display:none" alt="Complaint photo preview">
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="complaintImageRemove" style="display:none;margin-top:8px;" onclick="removeComplaintImage()">Remove photo</button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeComplaintModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="complaintSubmitBtn">Submit Complaint</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Image Lightbox (complaint photos) -->
+    <div class="image-lightbox" id="imageLightbox" onclick="closeImageLightbox()">
+        <button type="button" class="image-lightbox-close" onclick="closeImageLightbox()">&times;</button>
+        <img id="imageLightboxImg" alt="Full size preview">
     </div>
 
     <!-- Toast Container -->

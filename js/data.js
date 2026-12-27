@@ -289,7 +289,8 @@ async function getRequests() {
 
 async function createRequest(request) {
     await db.collection('requests').doc(request.id).set(request);
-    cachedRequests.push(request);
+    // The realtime listener may already have refreshed the cache with this doc.
+    if (!cachedRequests.some(r => r.id === request.id)) cachedRequests.push(request);
     return request;
 }
 

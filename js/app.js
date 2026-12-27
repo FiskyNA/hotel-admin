@@ -14,6 +14,21 @@ let guestRoom = null;
 let guestSessionUnsub = null;
 let guestCheckInterval = null;
 
+// Complaint (report a problem) modal state
+let currentComplaintCategory = null;
+let currentComplaintImage = null;
+let requestsUnsub = null;
+
+// Complaint categories shown in the guest "File a Complaint" modal
+const COMPLAINT_CATEGORIES = {
+    electrical:  { label: 'Electrical / Lights', icon: '\uD83D\uDCA1' },
+    plumbing:    { label: 'Plumbing / Water',   icon: '\uD83D\uDEBF' },
+    ac:          { label: 'AC / Fan / Cooling', icon: '\u2744\uFE0F' },
+    cleanliness: { label: 'Cleanliness',        icon: '\uD83E\uDDF9' },
+    damage:      { label: 'Broken / Damaged',   icon: '\uD83D\uDD28' },
+    other:       { label: 'Other',              icon: '\uD83D\uDCDD' }
+};
+
 // ONE text for every login error (no account enumeration)
 const LOGIN_ERROR_TEXT = 'Invalid credentials or account locked. Please try again later.';
 const GUEST_LOGOUT_TEXT = 'Your stay has ended. Thank you for staying with us!';
@@ -103,6 +118,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         await initRooms();
         await loadAllData();
         await updateRoomStatusesFromBookings();
+        startRequestsListener();
         if (authSession.role === 'guest') {
             await startGuestSession(authSession);
         } else {
@@ -112,6 +128,23 @@ document.addEventListener('DOMContentLoaded', async function() {
         console.error('Init error:', err);
     }
 });
+
+// Live updates for the requests channel (guest + admin) so status changes
+// (e.g. a complaint being confirmed) appear without reloading the page.
+function startRequestsListener() {
+    if (requestsUnsub) { try { requestsUnsub(); } catch (e) { } }
+    try {
+        requestsUnsub = db.collection('requests').onSnapshot(snapshot => {
+            cachedRequests = snapshot.docs.map(doc => doc.data());
+            if (!authSession) return;
+            if (authSession.role === 'admin') {
+                renderAdminRequests();
+            } else {
+                renderGuestRequests();
+            }
+        }, () => { /* ignore transient listener errors */ });
+    } catch (e) { /* ignore */ }
+}
 
 async function loadAllData() {
     await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests()]);
@@ -1087,6 +1120,7 @@ function setupLogin() {
             await initRooms();
             await loadAllData();
             await updateRoomStatusesFromBookings();
+            startRequestsListener();
 
             if (authSession.role === 'guest') {
                 const ok = await startGuestSession(authSession);
@@ -1330,7 +1364,229 @@ function renderGuestHome() {
 }
 
 function requestTypeLabel(type) {
-    return ({ towel: 'Towel', water: 'Water', chai: 'Cup of Tea (Chai)', checkout: 'Check-out', other: 'Request' })[type] || type;
+    return ({ towel: 'Towel', water: 'Water', chai: 'Cup of Tea (Chai)', checkout: 'Check-out', complaint: 'Complaint', other: 'Request' })[type] || type;
+}
+
+function complaintCategoryLabel(category) {
+    const c = COMPLAINT_CATEGORIES[category];
+    return c ? c.label : (category || 'Other');
+}
+
+// Human label for any request row (complaints show their category).
+function requestDisplayLabel(r) {
+    if (r.type === 'complaint') {
+        const c = COMPLAINT_CATEGORIES[r.category];
+        return 'Complaint \u2014 ' + (c ? (c.icon + ' ' + c.label) : complaintCategoryLabel(r.category));
+    }
+    return requestTypeLabel(r.type);
+}
+
+// Note + optional photo attached to a request (used by guest and admin lists).
+function requestDetailsHtml(r) {
+    let html = '';
+    if (r.note) {
+        html += `<div class="request-note">${escapeHtml(r.note)}</div>`;
+    }
+    if (r.image) {
+        html += `<img class="request-thumb" src="${escapeHtml(r.image)}" alt="Complaint photo" onclick="openImageLightbox(this.src)">`;
+    }
+    return html;
+}
+
+/* ============================================================================
+   Guest complaint (report a problem) modal
+   ============================================================================ */
+
+function openComplaintModal() {
+    if (!guestBooking || !guestRoom || !authSession) return;
+    currentComplaintCategory = null;
+    currentComplaintImage = null;
+    const note = document.getElementById('complaintNote');
+    if (note) note.value = '';
+    document.querySelectorAll('#complaintCategories .complaint-cat').forEach(b => b.classList.remove('active'));
+    const input = document.getElementById('complaintImage');
+    if (input) input.value = '';
+    const preview = document.getElementById('complaintImagePreview');
+    if (preview) { preview.style.display = 'none'; preview.removeAttribute('src'); }
+    const placeholder = document.getElementById('complaintImagePlaceholder');
+    if (placeholder) placeholder.style.display = 'flex';
+    const removeBtn = document.getElementById('complaintImageRemove');
+    if (removeBtn) removeBtn.style.display = 'none';
+    updateComplaintNoteField();
+    document.getElementById('complaintModal').classList.add('active');
+}
+
+function closeComplaintModal() {
+    document.getElementById('complaintModal').classList.remove('active');
+}
+
+function selectComplaintCategory(category, btn) {
+    if (!COMPLAINT_CATEGORIES[category]) return;
+    currentComplaintCategory = category;
+    document.querySelectorAll('#complaintCategories .complaint-cat').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    updateComplaintNoteField();
+    const note = document.getElementById('complaintNote');
+    if (category === 'other' && note) note.focus();
+}
+
+// The description is required for "Other" (no category given); for the
+// specific categories it's optional extra detail.
+function updateComplaintNoteField() {
+    const note = document.getElementById('complaintNote');
+    const label = document.getElementById('complaintNoteLabel');
+    if (!note || !label) return;
+    const isOther = currentComplaintCategory === 'other';
+    note.required = isOther;
+    label.textContent = isOther ? 'Describe your problem (required)' : 'Add details (optional)';
+    note.placeholder = isOther ? 'Tell us what the problem is...' : 'e.g. The bathroom tap is leaking since morning';
+}
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Could not read the image'));
+        reader.readAsDataURL(file);
+    });
+}
+
+// Resize + JPEG-compress a photo so it stays well inside Firestore's 1 MB
+// document limit (complaints are stored in the requests collection).
+async function compressImageFile(file, maxDim = 1024, quality = 0.72) {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+        throw new Error('Please choose an image file');
+    }
+    const src = await readFileAsDataUrl(file);
+    const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('That image could not be loaded'));
+        i.src = src;
+    });
+    const origW = img.naturalWidth || img.width;
+    const origH = img.naturalHeight || img.height;
+
+    function draw(limitDim, q) {
+        const scale = Math.min(1, limitDim / Math.max(origW, origH));
+        const w = Math.max(1, Math.round(origW * scale));
+        const h = Math.max(1, Math.round(origH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', q);
+    }
+
+    let out = draw(maxDim, quality);
+    // ~550 KB of base64 text is ~410 KB of image data: safely under 1 MB.
+    const MAX_CHARS = 550000;
+    let q = quality;
+    while (out.length > MAX_CHARS && q > 0.35) {
+        q = Math.max(0.35, q - 0.1);
+        out = draw(maxDim, q);
+    }
+    let dim = maxDim;
+    while (out.length > MAX_CHARS && dim > 320) {
+        dim = Math.round(dim * 0.75);
+        out = draw(dim, q);
+    }
+    return out;
+}
+
+async function handleComplaintImage(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+        const compressed = await compressImageFile(file);
+        currentComplaintImage = compressed;
+        const preview = document.getElementById('complaintImagePreview');
+        preview.src = compressed;
+        preview.style.display = 'block';
+        document.getElementById('complaintImagePlaceholder').style.display = 'none';
+        document.getElementById('complaintImageRemove').style.display = 'inline-flex';
+    } catch (err) {
+        console.warn('Complaint image error', err);
+        showToast(err.message || 'Could not add that image', 'error');
+        event.target.value = '';
+    }
+}
+
+function removeComplaintImage() {
+    currentComplaintImage = null;
+    const input = document.getElementById('complaintImage');
+    if (input) input.value = '';
+    const preview = document.getElementById('complaintImagePreview');
+    if (preview) { preview.style.display = 'none'; preview.removeAttribute('src'); }
+    document.getElementById('complaintImagePlaceholder').style.display = 'flex';
+    document.getElementById('complaintImageRemove').style.display = 'none';
+}
+
+async function submitComplaint(event) {
+    event.preventDefault();
+    if (!guestBooking || !guestRoom || !authSession) return;
+    if (isSaving) return;
+
+    const noteEl = document.getElementById('complaintNote');
+    const note = (noteEl.value || '').trim();
+
+    if (!currentComplaintCategory) {
+        showToast('Please choose a category', 'error');
+        return;
+    }
+    if (currentComplaintCategory === 'other' && !note) {
+        showToast('Please describe your problem', 'error');
+        if (noteEl) noteEl.focus();
+        return;
+    }
+
+    isSaving = true;
+    const submitBtn = document.getElementById('complaintSubmitBtn');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting...'; }
+    try {
+        const req = {
+            id: generateId(),
+            roomNumber: guestRoom.number,
+            roomId: guestRoom.id,
+            bookingId: guestBooking.id,
+            username: authSession.username,
+            type: 'complaint',
+            category: currentComplaintCategory,
+            categoryLabel: complaintCategoryLabel(currentComplaintCategory),
+            note: note,
+            image: currentComplaintImage || '',
+            status: 'pending',
+            createdAt: new Date().toISOString()
+        };
+        await createRequest(req);
+        showToast('Complaint submitted');
+        closeComplaintModal();
+        renderGuestRequests();
+    } catch (err) {
+        console.error('Complaint error', err);
+        showToast('Could not submit complaint', 'error');
+    } finally {
+        isSaving = false;
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit Complaint'; }
+    }
+}
+
+function openImageLightbox(src) {
+    const box = document.getElementById('imageLightbox');
+    const img = document.getElementById('imageLightboxImg');
+    if (!box || !img || !src) return;
+    img.src = src;
+    box.classList.add('active');
+}
+
+function closeImageLightbox() {
+    const box = document.getElementById('imageLightbox');
+    const img = document.getElementById('imageLightboxImg');
+    if (box) box.classList.remove('active');
+    if (img) img.removeAttribute('src');
 }
 
 async function submitServiceRequest(type) {
@@ -1380,10 +1636,11 @@ function renderGuestRequests() {
         return;
     }
     container.innerHTML = mine.map(r => `
-        <div class="device-item">
-            <div class="device-info">
-                <div class="device-user">${escapeHtml(requestTypeLabel(r.type))}</div>
+        <div class="device-item request-item">
+            <div class="device-info request-item-info">
+                <div class="device-user">${escapeHtml(requestDisplayLabel(r))}</div>
                 <div class="device-meta">${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
+                ${requestDetailsHtml(r)}
             </div>
             <span class="req-badge ${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
         </div>
@@ -1403,26 +1660,38 @@ async function loadRequests() {
 function renderAdminRequests() {
     const container = document.getElementById('requestsContainer');
     if (!container) return;
-    const list = [...cachedRequests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    // Open requests (pending / confirmed) first, then done — newest first within each group.
+    const rank = { pending: 0, confirmed: 1, done: 2 };
+    const list = [...cachedRequests].sort((a, b) => {
+        const ra = rank[a.status] ?? 3;
+        const rb = rank[b.status] ?? 3;
+        if (ra !== rb) return ra - rb;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+    });
     if (list.length === 0) {
         container.innerHTML = '<div class="empty-state">No requests yet.</div>';
         return;
     }
     container.innerHTML = list.map(r => {
         const isCheckout = r.type === 'checkout';
+        const isDone = r.status === 'done';
         let actions = '';
-        if (r.status === 'pending') {
-            actions = `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
-        } else if (r.status === 'confirmed' && !isCheckout) {
-            actions = `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Mark Done</button>`;
+        if (!isDone && !isCheckout) {
+            if (r.status === 'pending') {
+                actions += `<button class="btn btn-primary btn-sm" onclick="confirmRequest('${escapeHtml(r.id)}')">Confirm</button>`;
+            }
+            if (r.status === 'confirmed') {
+                actions += `<button class="btn btn-secondary btn-sm" onclick="completeRequest('${escapeHtml(r.id)}')">Mark Done</button>`;
+            }
         }
         return `
-            <div class="device-item">
-                <div class="device-info">
-                    <div class="device-user">Room ${escapeHtml(r.roomNumber)} &mdash; ${escapeHtml(requestTypeLabel(r.type))}</div>
+            <div class="device-item request-item${r.type === 'complaint' ? ' complaint' : ''}">
+                <div class="device-info request-item-info">
+                    <div class="device-user">Room ${escapeHtml(r.roomNumber)} &mdash; ${escapeHtml(requestDisplayLabel(r))}</div>
                     <div class="device-meta">${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
+                    ${requestDetailsHtml(r)}
                 </div>
-                <div style="display:flex;align-items:center;gap:8px;">
+                <div class="request-actions">
                     <span class="req-badge ${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
                     ${actions}
                 </div>
