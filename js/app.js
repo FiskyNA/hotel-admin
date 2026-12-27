@@ -558,9 +558,12 @@ async function saveBooking(event) {
     const checkOut = document.getElementById('bookingCheckOut').value;
     const guestIds = getSelectedGuestIds();
 
+    const existingBooking = getBookingById(id);
     const booking = {
         id: id,
-        reference: getBookingById(id)?.reference || 'HTL-' + String(cachedBookings.length + 1).padStart(3, '0'),
+        reference: existingBooking?.reference || 'HTL-' + String(cachedBookings.length + 1).padStart(3, '0'),
+        // Keep the booking's status when editing; new bookings default to Confirmed
+        status: existingBooking?.status || 'Confirmed',
         guestIds: guestIds,
         roomId: roomId,
         checkIn: checkIn,
@@ -1029,12 +1032,14 @@ function setupLogin() {
         btn.textContent = 'Signing in...';
         errorEl.style.display = 'none';
 
-        const username = document.getElementById('loginUsername').value.trim();
-        const password = document.getElementById('loginPassword').value;
+        // Normalize the username (ignore case/accidental spaces) and trim the
+        // password (mobile keyboards often append a trailing space).
+        const username = document.getElementById('loginUsername').value.trim().toLowerCase().replace(/\s+/g, '');
+        const password = document.getElementById('loginPassword').value.trim();
 
         try {
             // --- Firewall / DDoS: rate-limit login attempts per account ---
-            const rateKey = 'login:' + username.toLowerCase();
+            const rateKey = 'login:' + username;
             const limit = Security.checkRateLimit(rateKey);
             if (!limit.allowed) {
                 showLoginError(LOGIN_ERROR_TEXT);
@@ -1053,6 +1058,7 @@ function setupLogin() {
             const match = (password === cred.password);
             if (!match) {
                 Security.recordFailure(rateKey);
+                console.warn('Login blocked: wrong password for', username);
                 showLoginError(LOGIN_ERROR_TEXT);
                 return;
             }
@@ -1063,6 +1069,7 @@ function setupLogin() {
                 const booking = await findActiveBookingForUsername(username);
                 if (!booking) {
                     Security.recordFailure(rateKey);
+                    console.warn('Login blocked: no active check-in booking for', username);
                     showLoginError(LOGIN_ERROR_TEXT);
                     return;
                 }
@@ -1215,7 +1222,8 @@ async function revokeDevice(sessionId) {
 
 // Finds an active booking for a room username (e.g. room301 -> room 301).
 async function findActiveBookingForUsername(username) {
-    const m = /^room(\d+)$/.exec(username);
+    const normalized = String(username || '').trim().toLowerCase().replace(/\s+/g, '');
+    const m = /^room(\d+)$/.exec(normalized);
     if (!m) return null;
     const roomNumber = m[1];
     try {

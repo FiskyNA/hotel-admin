@@ -37,7 +37,8 @@ const HOTEL_CREDENTIALS = {
  */
 function getCredential(username) {
   if (!username || typeof username !== 'string') return null;
-  return HOTEL_CREDENTIALS[username.trim()] || null;
+  const u = username.trim().toLowerCase().replace(/\s+/g, '');
+  return HOTEL_CREDENTIALS[u] || null;
 }
 
 /**
@@ -45,7 +46,7 @@ function getCredential(username) {
  */
 function isValidAccountId(username) {
   if (!username) return false;
-  const u = username.trim();
+  const u = username.trim().toLowerCase().replace(/\s+/g, '');
   if (u === 'admin') return true;
   return /^room\d+$/.test(u) && Boolean(HOTEL_CREDENTIALS[u]);
 }

@@ -35,36 +35,37 @@ const Security = (function() {
   }
 
   // ---------- DDoS / rate limiting (firewall) ----------
+  // Pure check: does NOT consume an attempt. Only recordFailure() increments,
+  // so each failed login counts exactly once and MAX_LOGIN_ATTEMPTS wrong
+  // attempts are allowed before the account is locked for LOCKOUT_MS.
   function checkRateLimit(key) {
     const now = Date.now();
-    let entry = rateLimitStore.get(key);
-    if (!entry) {
-      rateLimitStore.set(key, { count: 1, windowStart: now, blockedUntil: 0 });
-      return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS - 1 };
-    }
+    const entry = rateLimitStore.get(key);
+    if (!entry) return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS };
     // rotate window
     if (now - entry.windowStart > SECURITY_CONFIG.RATE_LIMIT_WINDOW_MS) {
-      rateLimitStore.set(key, { count: 1, windowStart: now, blockedUntil: 0 });
-      return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS - 1 };
+      rateLimitStore.delete(key);
+      return { allowed: true, remaining: SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS };
     }
     // active lockout?
     if (entry.blockedUntil && now < entry.blockedUntil) {
       return { allowed: false, remaining: 0, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
     }
     if (entry.count >= SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS) {
-      rateLimitStore.set(key, { ...entry, blockedUntil: now + SECURITY_CONFIG.LOCKOUT_MS });
+      entry.blockedUntil = now + SECURITY_CONFIG.LOCKOUT_MS;
+      rateLimitStore.set(key, entry);
       return { allowed: false, remaining: 0, retryAfter: Math.ceil(SECURITY_CONFIG.LOCKOUT_MS / 1000) };
     }
-    entry.count += 1;
-    rateLimitStore.set(key, entry);
     return { allowed: true, remaining: Math.max(0, SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS - entry.count) };
   }
 
   function recordFailure(key) {
     const now = Date.now();
-    const entry = rateLimitStore.get(key) || { count: 0, windowStart: now, blockedUntil: 0 };
+    let entry = rateLimitStore.get(key);
+    if (!entry || now - entry.windowStart > SECURITY_CONFIG.RATE_LIMIT_WINDOW_MS) {
+      entry = { count: 0, windowStart: now, blockedUntil: 0 };
+    }
     entry.count += 1;
-    if (!entry.windowStart) entry.windowStart = now;
     if (entry.count >= SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS) {
       entry.blockedUntil = now + SECURITY_CONFIG.LOCKOUT_MS;
     }
