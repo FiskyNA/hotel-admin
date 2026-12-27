@@ -198,3 +198,33 @@ async function updateBookingStatus(bookingId, status) {
     const booking = cachedBookings.find(b => b.id === bookingId);
     if (booking) booking.status = status;
 }
+
+/* ============================================================================
+   Guest requests channel (towel, water, chai, checkout)
+   ============================================================================ */
+
+let cachedRequests = [];
+
+async function getRequests() {
+    const snapshot = await db.collection('requests').get();
+    cachedRequests = snapshot.docs.map(doc => doc.data());
+    return cachedRequests;
+}
+
+async function createRequest(request) {
+    await db.collection('requests').doc(request.id).set(request);
+    cachedRequests.push(request);
+    return request;
+}
+
+async function updateRequestStatus(requestId, status) {
+    const resolvedAt = new Date().toISOString();
+    await db.collection('requests').doc(requestId).update({ status, resolvedAt });
+    const r = cachedRequests.find(x => x.id === requestId);
+    if (r) { r.status = status; r.resolvedAt = resolvedAt; }
+}
+
+async function deleteRequestData(requestId) {
+    await db.collection('requests').doc(requestId).delete();
+    cachedRequests = cachedRequests.filter(r => r.id !== requestId);
+}

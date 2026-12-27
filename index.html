@@ -22,6 +22,7 @@
                     <div class="login-subtitle">Secure Staff Login</div>
                 </div>
             </div>
+            <div id="loginInfo" class="login-info" style="display:none;"></div>
             <form id="loginForm" class="login-form" autocomplete="on">
                 <div class="form-group">
                     <label for="loginUsername">Room ID / Admin ID</label>
@@ -52,7 +53,7 @@
                     </div>
                 </div>
             </div>
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" id="staffNav">
                 <div class="nav-label">Main</div>
                 <button class="nav-item active" data-page="dashboard">
                     <span class="nav-icon">&#9632;</span>
@@ -66,9 +67,24 @@
                     <span class="nav-icon">&#128197;</span>
                     Bookings
                 </button>
-                <button class="nav-item" data-page="devices" id="navDevices" style="display:none;">
+                <button class="nav-item" data-page="requests" id="navRequests">
+                    <span class="nav-icon">&#128276;</span>
+                    Requests
+                </button>
+                <button class="nav-item" data-page="devices" id="navDevices">
                     <span class="nav-icon">&#128187;</span>
                     Devices
+                </button>
+            </nav>
+            <nav class="sidebar-nav" id="guestNav" style="display:none;">
+                <div class="nav-label">My Stay</div>
+                <button class="nav-item active" data-page="guest-home">
+                    <span class="nav-icon">&#127968;</span>
+                    My Room
+                </button>
+                <button class="nav-item" data-page="guest-requests">
+                    <span class="nav-icon">&#128276;</span>
+                    My Requests
                 </button>
             </nav>
         </aside>
@@ -253,7 +269,107 @@
                     <div id="devicesContainer" class="device-list"></div>
                 </div>
             </div>
-        </main>    </div>
+
+            <!-- Requests Page (admin) -->
+            <div class="page" id="page-requests">
+                <div class="page-header">
+                    <div>
+                        <h1>Requests</h1>
+                        <p>Service requests and check-out requests from rooms.</p>
+                    </div>
+                    <button class="btn btn-primary" onclick="loadRequests()">&#8635; Refresh</button>
+                </div>
+                <div class="card">
+                    <div id="requestsContainer" class="device-list"></div>
+                </div>
+            </div>
+
+            <!-- Guest Home (room users) -->
+            <div class="page" id="page-guest-home">
+                <div class="page-header">
+                    <div>
+                        <h1>Welcome, <span id="guestWelcomeName"></span></h1>
+                        <p>Your stay at a glance.</p>
+                    </div>
+                    <span class="role-badge" id="guestRoomBadge"></span>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Room</span>
+                            <span class="stat-icon">&#127968;</span>
+                        </div>
+                        <div class="stat-value" id="guestRoomNumber">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Room Type</span>
+                            <span class="stat-icon">&#10052;</span>
+                        </div>
+                        <div class="stat-value" id="guestRoomType" style="font-size:20px;">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Check-in</span>
+                            <span class="stat-icon">&#128197;</span>
+                        </div>
+                        <div class="stat-value" id="guestCheckIn" style="font-size:20px;">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Check-out</span>
+                            <span class="stat-icon">&#128197;</span>
+                        </div>
+                        <div class="stat-value" id="guestCheckOut" style="font-size:20px;">-</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title">My Room</h2>
+                    <div id="guestRoomDetails"></div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title">Service Requests</h2>
+                    <p class="card-hint">Need something? Request it and the front desk will bring it to your room.</p>
+                    <div class="service-grid">
+                        <button class="service-btn" onclick="submitServiceRequest('towel')">
+                            <span class="service-icon">&#129529;</span>
+                            <span>Towel</span>
+                        </button>
+                        <button class="service-btn" onclick="submitServiceRequest('water')">
+                            <span class="service-icon">&#128167;</span>
+                            <span>Water</span>
+                        </button>
+                        <button class="service-btn" onclick="submitServiceRequest('chai')">
+                            <span class="service-icon">&#9749;</span>
+                            <span>Cup of Tea (Chai)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title">Check-out</h2>
+                    <p class="card-hint">When you're ready to leave, request a check-out. The front desk will confirm it and your session will end automatically.</p>
+                    <button class="btn btn-danger" onclick="submitServiceRequest('checkout')">Request Check-out</button>
+                </div>
+            </div>
+
+            <!-- Guest Requests (room users) -->
+            <div class="page" id="page-guest-requests">
+                <div class="page-header">
+                    <div>
+                        <h1>My Requests</h1>
+                        <p>Track your service requests and check-out status.</p>
+                    </div>
+                </div>
+                <div class="card">
+                    <div id="guestRequestsContainer" class="device-list"></div>
+                </div>
+            </div>
+        </main>
+    </div>
 
     <!-- Guest Modal -->
     <div class="modal-overlay" id="guestModal">

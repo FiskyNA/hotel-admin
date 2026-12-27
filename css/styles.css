@@ -1683,3 +1683,44 @@ body {
     padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700;
     background: var(--primary-light); color: var(--primary);
 }
+
+/* Login notice (shown after auto-logout, e.g. stay ended) */
+.login-info {
+    margin-bottom: 16px; padding: 12px 14px; border-radius: var(--radius-md);
+    background: var(--primary-light); color: var(--primary); font-size: 13px;
+    font-weight: 600; text-align: center; border: 1px solid var(--border-color);
+}
+
+/* Guest portal */
+.card-hint {
+    color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;
+}
+.service-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+}
+.service-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 20px 12px; border-radius: var(--radius-lg);
+    border: 2px solid var(--border-color); background: var(--bg-white);
+    cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-primary);
+    transition: all 0.25s ease; font-family: inherit;
+}
+.service-btn:hover {
+    border-color: var(--primary); background: var(--primary-light);
+    transform: translateY(-2px); box-shadow: var(--shadow-md);
+}
+.service-btn:active { transform: scale(0.98); }
+.service-icon { font-size: 30px; line-height: 1; }
+
+@media (max-width: 600px) {
+    .service-grid { grid-template-columns: 1fr; }
+}
+
+/* Request status badges */
+.req-badge {
+    display: inline-flex; align-items: center; padding: 4px 10px;
+    border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: capitalize;
+}
+.req-badge.pending { background: var(--yellow-bg); color: var(--yellow-text); }
+.req-badge.confirmed { background: var(--green-bg); color: var(--green-text); }
+.req-badge.done { background: var(--gray-bg); color: var(--gray-text); }

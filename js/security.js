@@ -297,9 +297,49 @@ const Security = (function() {
     }
   }
 
-  function logout() {
+  // Revoke every active session for a username (e.g. after room checkout).
+  async function revokeSessionsForUser(username, reason) {
+    if (!username) return;
+    try {
+      const snap = await db.collection('deviceSessions')
+        .where('username', '==', username)
+        .where('active', '==', true)
+        .get();
+      const batch = db.batch();
+      snap.forEach(doc => {
+        batch.update(doc.ref, {
+          active: false,
+          revokedAt: new Date().toISOString(),
+          revokedReason: reason || 'revoked'
+        });
+      });
+      await batch.commit();
+      if (currentSession && currentSession.username === username) {
+        logout('Your stay has ended. Thank you for staying with us!');
+      }
+    } catch (e) {
+      console.warn('Security: revokeSessionsForUser failed', e);
+    }
+  }
+
+  // Subscribe to a session doc; calls onInactive when it is revoked.
+  function watchSession(sessionId, onInactive) {
+    try {
+      return db.collection('deviceSessions').doc(sessionId).onSnapshot(doc => {
+        if (doc.exists) {
+          const data = doc.data();
+          if (data.active === false) onInactive(data);
+        }
+      }, () => {});
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function logout(message) {
     currentSession = null;
     sessionStorage.removeItem('hotel_session');
+    if (message) sessionStorage.setItem('hotel_logout_message', message);
     location.href = 'index.html';
   }
 
@@ -327,6 +367,8 @@ const Security = (function() {
     isAuthenticated,
     getLoggedInDevices,
     revokeDevice,
+    revokeSessionsForUser,
+    watchSession,
     SESSION_TTL_MS: SECURITY_CONFIG.SESSION_TTL_MS
   };
 })();
