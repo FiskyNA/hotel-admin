@@ -25,10 +25,13 @@ let cachedCheckouts = [];
 
 async function initRooms() {
     const snapshot = await db.collection('rooms').get();
+
     if (snapshot.empty) {
+        // Seed with deterministic document ids ("room_<number>") so concurrent
+        // first-loads can never create duplicate rooms.
         const batch = db.batch();
         ROOMS_DATA.forEach(r => {
-            const ref = db.collection('rooms').doc();
+            const ref = db.collection('rooms').doc('room_' + r.number);
             batch.set(ref, {
                 id: ref.id,
                 number: r.number,
@@ -40,10 +43,83 @@ async function initRooms() {
         });
         await batch.commit();
         const newSnapshot = await db.collection('rooms').get();
-        cachedRooms = newSnapshot.docs.map(doc => doc.data());
-    } else {
-        cachedRooms = snapshot.docs.map(doc => doc.data());
+        cachedRooms = newSnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+        return cachedRooms;
     }
+
+    // Group documents by room number to detect duplicates.
+    const groups = new Map();
+    snapshot.docs.forEach(doc => {
+        const data = doc.data();
+        const key = String(data.number);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ docId: doc.id, ref: doc.ref, data });
+    });
+
+    // Load bookings/requests so we can keep the referenced room doc and
+    // remap references away from duplicates that get deleted.
+    let bookingsSnap = null;
+    let requestsSnap = null;
+    try { bookingsSnap = await db.collection('bookings').get(); } catch (e) { /* ignore */ }
+    try { requestsSnap = await db.collection('requests').get(); } catch (e) { /* ignore */ }
+
+    const refCounts = {};
+    if (bookingsSnap) bookingsSnap.forEach(d => {
+        const b = d.data();
+        if (b.roomId) refCounts[b.roomId] = (refCounts[b.roomId] || 0) + 1;
+    });
+    if (requestsSnap) requestsSnap.forEach(d => {
+        const r = d.data();
+        if (r.roomId) refCounts[r.roomId] = (refCounts[r.roomId] || 0) + 1;
+    });
+
+    const batch = db.batch();
+    let needsCommit = false;
+    const remap = {}; // old duplicate room doc id -> canonical id
+
+    groups.forEach(entries => {
+        if (entries.length <= 1) return;
+        // Prefer the room referenced most, then an occupied one, then first.
+        const sorted = entries.slice().sort((a, b) => {
+            const ra = refCounts[a.docId] || 0;
+            const rb = refCounts[b.docId] || 0;
+            if (ra !== rb) return rb - ra;
+            const oa = a.data.status === 'occupied' ? 1 : 0;
+            const ob = b.data.status === 'occupied' ? 1 : 0;
+            return ob - oa;
+        });
+        const keep = sorted[0];
+        for (let i = 1; i < sorted.length; i++) {
+            remap[sorted[i].docId] = keep.docId;
+            batch.delete(sorted[i].ref);
+            needsCommit = true;
+        }
+    });
+
+    if (needsCommit) {
+        Object.keys(remap).forEach(oldId => {
+            const keepId = remap[oldId];
+            if (bookingsSnap) bookingsSnap.forEach(d => {
+                if (d.data().roomId === oldId) batch.update(d.ref, { roomId: keepId });
+            });
+            if (requestsSnap) requestsSnap.forEach(d => {
+                if (d.data().roomId === oldId) batch.update(d.ref, { roomId: keepId });
+            });
+        });
+        await batch.commit();
+
+        // Update in-memory references too.
+        Object.keys(remap).forEach(oldId => {
+            const newId = remap[oldId];
+            cachedBookings.forEach(b => { if (b.roomId === oldId) b.roomId = newId; });
+            if (typeof cachedRequests !== 'undefined') {
+                cachedRequests.forEach(r => { if (r.roomId === oldId) r.roomId = newId; });
+            }
+        });
+    }
+
+    const roomsSnap = needsCommit ? await db.collection('rooms').get() : snapshot;
+    cachedRooms = roomsSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     return cachedRooms;
 }
 
