@@ -86,8 +86,7 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/rooms/$(resource.data.roomId))
             && isRoomUser(get(/databases/$(database)/documents/rooms/$(resource.data.roomId)).data.number)
             && resource.data.status in ['Confirmed', 'Checked-In']);
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() && resource.data.status != 'Checked-Out';
+      allow create, update, delete: if isAdmin();
     }
 
     // ---------- checkouts ----------

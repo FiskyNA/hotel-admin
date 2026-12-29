@@ -763,9 +763,7 @@ function renderBookings() {
                 <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid) : '-'}</td>
                 <td>${statusSelect}</td>
                 <td class="col-actions">
-                    ${isCheckedOut
-                        ? `<button type="button" class="btn-icon" disabled title="Checked-out bookings cannot be edited" aria-label="Editing locked" style="opacity:0.35;cursor:not-allowed;">${UI_ICONS.edit}</button>`
-                        : `<button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>`}
+                    <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
                     <button type="button" class="btn-icon btn-icon--danger" onclick="deleteBooking('${b.id}')" title="Delete booking" aria-label="Delete booking">${UI_ICONS.trash}</button>
                 </td>
             </tr>
@@ -779,12 +777,6 @@ function filterBookings() {
 
 async function changeBookingStatus(bookingId, newStatus) {
     try {
-        const existing = getBookingById(bookingId);
-        if (existing && existing.status === 'Checked-Out') {
-            showToast('Checked-out bookings are locked and cannot be changed', 'error');
-            renderBookings();
-            return;
-        }
         await updateBookingStatus(bookingId, newStatus);
         const booking = getBookingById(bookingId);
         const statusRoom = booking ? getRoomById(booking.roomId) : null;
@@ -1049,10 +1041,6 @@ async function saveBooking(event) {
     const isEdit = Boolean(document.getElementById('bookingId').value);
     const id = document.getElementById('bookingId').value || generateId();
     const existingBooking = isEdit ? getBookingById(id) : null;
-    if (existingBooking && existingBooking.status === 'Checked-Out') {
-        showBookingNotice('Checked-out bookings are locked and cannot be edited.');
-        return;
-    }
     const roomId = document.getElementById('bookingRoom').value;
     const checkIn = document.getElementById('bookingCheckIn').value;
     const checkOut = document.getElementById('bookingCheckOut').value;
@@ -1364,10 +1352,6 @@ async function openBookingModal(id) {
 
     if (id) {
         const booking = getBookingById(id);
-        if (booking && booking.status === 'Checked-Out') {
-            showToast('Checked-out bookings are locked and cannot be edited', 'error');
-            return;
-        }
         if (booking) {
             title.textContent = 'Edit Booking';
             document.getElementById('bookingId').value = booking.id;
@@ -3739,10 +3723,6 @@ async function approveStayRequest(requestId) {
             await updateRequestStatus(r.id, 'confirmed', 'Approved — stay extended to ' + formatDisplayDate(newDate));
             showToast('Stay extended for Room ' + r.roomNumber);
         } else if (r.type === 'switch_room') {
-            if (booking.status === 'Checked-Out') {
-                showToast('Cannot switch room: booking is already checked out', 'error');
-                return;
-            }
             const targetRoom = r.requestedRoomId ? getRoomById(r.requestedRoomId) : null;
             if (!targetRoom) {
                 showToast('Please pick a new room using Move Guest on Room ' + r.roomNumber, 'error');
