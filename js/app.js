@@ -721,6 +721,8 @@ function renderBookings() {
         );
     } else if (currentBookingFilter === 'checked-out') {
         filtered = filtered.filter(b => b.status === 'Checked-Out' || b.checkOut < today);
+    } else {
+        filtered = filtered.filter(b => b.status !== 'Checked-Out');
     }
 
     filtered.sort((a, b) => new Date(b.checkIn) - new Date(a.checkIn));
