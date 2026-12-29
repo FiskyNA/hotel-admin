@@ -633,10 +633,11 @@
 
                     <section class="card action-card">
                         <h2 class="card-title">Extend Stay or Late Check-out</h2>
-                        <p class="card-hint">Need extra time or another night? Send a request and the front desk will confirm availability.</p>
+                        <p class="card-hint">Need extra time, another night, or a different room? Send a request and the front desk will confirm availability.</p>
                         <div class="action-card-buttons">
                             <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('late_checkout')">Late Check-out</button>
                             <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('extend_stay')">Extend Stay</button>
+                            <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('switch_room')">Switch Room</button>
                         </div>
                     </section>
 
@@ -1103,6 +1104,11 @@
                     <input type="date" id="stayRequestDate" onchange="updateGuestExtendPreview()">
                     <p class="field-hint" id="stayRequestExtendHint"></p>
                 </div>
+                <div id="stayRequestSwitchFields" class="form-group" style="display:none;">
+                    <label for="stayRequestRoomSelect">Preferred available room</label>
+                    <select id="stayRequestRoomSelect"></select>
+                    <p class="field-hint" id="stayRequestSwitchHint">The front desk will confirm and move your booking.</p>
+                </div>
                 <div class="form-group">
                     <label for="stayRequestNote">Note for the front desk (optional)</label>
                     <textarea id="stayRequestNote" rows="3" placeholder="e.g. Our train leaves in the evening"></textarea>
@@ -1156,6 +1162,6 @@
     <script src="js/credentials.js?v=20261227e"></script>
     <script src="js/security.js?v=20261229a"></script>
     <script src="js/data.js?v=20261227d"></script>
-    <script src="js/app.js?v=20261229c"></script>
+    <script src="js/app.js?v=20261229d"></script>
 </body>
 </html>
