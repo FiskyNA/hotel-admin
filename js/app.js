@@ -3554,20 +3554,61 @@ function populateShiftNoteRooms() {
     if (prev) select.value = prev;
 }
 
+function getOverdueCheckouts() {
+    const now = new Date();
+    return (cachedBookings || []).filter(b => {
+        if (!b || b.status === 'Checked-Out' || b.status === 'Cancelled') return false;
+        if (!b.checkOut) return false;
+        const timeStr = (b.checkOutTime || '11:00').slice(0, 5);
+        const dueAt = new Date(b.checkOut + 'T' + timeStr + ':00');
+        return !isNaN(dueAt.getTime()) && now > dueAt;
+    }).sort((a, b) => new Date(a.checkOut) - new Date(b.checkOut));
+}
+
 function renderShiftNotes() {
     populateShiftNoteRooms();
     const list = document.getElementById('shiftNotesList');
     if (!list) return;
+
+    const overdue = getOverdueCheckouts();
+    const overdueHtml = overdue.map(b => {
+        const room = getRoomById(b.roomId);
+        const roomNum = room ? room.number : '?';
+        const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+        const names = gids.map(gid => {
+            const g = getGuestById(gid);
+            return g ? g.name : 'Guest';
+        }).join(', ');
+        const dueText = formatDisplayDate(b.checkOut) + (b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : '');
+        return `
+            <div class="shift-note-item pinned" style="border-left:3px solid var(--status-danger, #b42318);background:rgba(180,35,24,0.04);">
+                <div class="shift-note-main">
+                    <div class="shift-note-body">
+                        <div class="shift-note-text"><strong>Overdue check-out:</strong> Room ${escapeHtml(roomNum)} &mdash; ${escapeHtml(names)}${b.reference ? ' (' + escapeHtml(b.reference) + ')' : ''}</div>
+                        <div class="shift-note-meta">
+                            <span class="shift-pin-tag" style="background:#b42318;color:#fff;">Overdue</span>
+                            <span class="req-room-chip">Rm ${escapeHtml(roomNum)}</span>
+                            <span>Due ${escapeHtml(dueText)}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="shift-note-actions">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="changeBookingStatus('${escapeHtml(b.id)}', 'Checked-Out')">Check Out</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
     const sorted = [...(cachedShiftNotes || [])].sort((a, b) => {
         if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1;
         if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
         return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
-    if (sorted.length === 0) {
+    if (sorted.length === 0 && !overdueHtml) {
         list.innerHTML = '<div class="activity-empty">No shift notes yet. Add a reminder for the front desk.</div>';
         return;
     }
-    list.innerHTML = sorted.map(n => `
+    list.innerHTML = overdueHtml + sorted.map(n => `
         <div class="shift-note-item${n.pinned ? ' pinned' : ''}${n.done ? ' done' : ''}">
             <div class="shift-note-main">
                 <input type="checkbox" class="shift-note-check" ${n.done ? 'checked' : ''} onchange="toggleShiftNoteDone('${escapeHtml(n.id)}', this.checked)" aria-label="Mark note done">
