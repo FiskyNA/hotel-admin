@@ -75,6 +75,7 @@ const PAGE_LABELS = {
     'bookings': 'Bookings',
     'requests': 'Requests',
     'devices': 'Devices',
+    'activity': 'Activity Log',
     'settings': 'Settings',
     'guest-home': 'My Room',
     'guest-requests': 'My Requests'
@@ -295,7 +296,7 @@ function startRequestsListener() {
 }
 
 async function loadAllData() {
-    await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests(), getShiftNotes()]);
+    await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests(), getShiftNotes(), getActivityLog()]);
     // Free storage: strip leftover photos from already-completed complaints.
     try { await purgeResolvedComplaintImages(); } catch (e) { /* ignore */ }
 }
@@ -343,6 +344,7 @@ function setupNavigation() {
             if (page === 'bookings') renderBookings();
             if (page === 'requests') loadRequests();
             if (page === 'devices') loadDevices();
+            if (page === 'activity') loadActivityLog();
             if (page === 'settings') renderSettings();
             if (page !== 'settings') hideExportedKey();
             if (page === 'guest-home') renderGuestHome();
@@ -785,6 +787,8 @@ async function changeBookingStatus(bookingId, newStatus) {
         }
         await updateBookingStatus(bookingId, newStatus);
         const booking = getBookingById(bookingId);
+        const statusRoom = booking ? getRoomById(booking.roomId) : null;
+        logActivity('Status Changed', ((booking && booking.reference) || bookingId) + (statusRoom ? (' · Room ' + statusRoom.number) : '') + ' → ' + newStatus);
         if (newStatus === 'Checked-Out') {
             if (booking) {
                 const today = getToday();
@@ -991,6 +995,7 @@ async function saveGuest(event) {
         if (lockedImageFlags.signature && !guest.signature) guest.signatureLocked = true;
 
         await saveGuestData(guest);
+        logActivity(isEdit ? 'Edited Guest' : 'Added Guest', guest.name || id);
         clearDraft('guest');
         showToast(isEdit ? 'Guest updated' : 'Guest added');
         closeGuestModal();
@@ -1009,7 +1014,9 @@ async function deleteGuest(id) {
     if (await showConfirmDialog('Are you sure you want to delete this guest?')) {
         isSaving = true;
         try {
+            const existing = getGuestById(id);
             await deleteGuestData(id);
+            logActivity('Deleted Guest', (existing && existing.name) ? existing.name : id);
             showToast('Guest deleted');
             renderGuests();
             renderDashboard();
@@ -1096,6 +1103,8 @@ async function saveBooking(event) {
         };
 
         await saveBookingData(booking);
+        const bookedRoom = getRoomById(roomId);
+        logActivity(isEdit ? 'Edited Booking' : 'Added Booking', (booking.reference || id) + (bookedRoom ? (' · Room ' + bookedRoom.number) : ''));
         await updateRoomStatusesFromBookings();
         await syncGuestActiveRoomEmails(oldGuestIds.concat(guestIds));
         clearDraft('booking');
@@ -1119,7 +1128,9 @@ async function deleteBooking(id) {
         try {
             const existing = getBookingById(id);
             const gids = existing ? (existing.guestIds || (existing.guestId ? [existing.guestId] : [])) : [];
+            const deletedRoom = existing ? getRoomById(existing.roomId) : null;
             await deleteBookingData(id);
+            logActivity('Deleted Booking', ((existing && existing.reference) || id) + (deletedRoom ? (' · Room ' + deletedRoom.number) : ''));
             await updateRoomStatusesFromBookings();
             await syncGuestActiveRoomEmails(gids);
             showToast('Booking deleted');
@@ -2969,6 +2980,7 @@ async function submitStayRequest(event) {
     if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
     try {
         await createRequest(req);
+        logActivity('Guest Request', requestTypeLabel(currentStayRequestType) + ' · Room ' + guestRoom.number + (req.requestedRoomNumber ? (' → Room ' + req.requestedRoomNumber) : '') + (req.requestedField ? (' · ' + req.requestedField) : ''));
         closeStayRequestModal();
         showToast(isDetails
             ? 'Detail update request sent'
@@ -3784,10 +3796,50 @@ async function declineStayRequest(requestId) {
     if (!(await showConfirmDialog('Decline this ' + requestTypeLabel(r.type).toLowerCase() + ' request for Room ' + r.roomNumber + '?'))) return;
     try {
         await updateRequestStatus(r.id, 'done', 'Unable to accommodate — please contact the front desk');
+        logActivity('Declined Request', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber);
         showToast('Request declined');
         await loadRequests();
     } catch (err) {
         console.error('Decline stay request error:', err);
         showToast('Could not decline request', 'error');
     }
+}
+
+/* ============================================================================
+   Admin: Activity Log Viewer
+   ============================================================================ */
+
+async function loadActivityLog() {
+    await getActivityLog();
+    renderActivityLog();
+}
+
+function renderActivityLog() {
+    const tbody = document.getElementById('activityLogBody');
+    if (!tbody) return;
+    const searchEl = document.getElementById('activitySearch');
+    const q = ((searchEl && searchEl.value) || '').trim().toLowerCase();
+    const list = (cachedActivityLog || []).filter(entry => {
+        if (!q) return true;
+        return String(entry.actor || '').toLowerCase().includes(q)
+            || String(entry.action || '').toLowerCase().includes(q)
+            || String(entry.details || '').toLowerCase().includes(q);
+    });
+    if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">No activity recorded yet</td></tr>';
+        return;
+    }
+    tbody.innerHTML = list.map(entry => {
+        const dt = entry.createdAt ? formatRequestTime(entry.createdAt) : '-';
+        const who = entry.actor || 'system';
+        const roleTag = entry.role === 'guest' ? ' <span class="guest-tag">guest</span>' : '';
+        return `
+            <tr>
+                <td class="cell-date">${escapeHtml(dt)}</td>
+                <td><span class="cell-mono">${escapeHtml(who)}</span>${roleTag}</td>
+                <td><strong>${escapeHtml(entry.action || '-')}</strong></td>
+                <td>${escapeHtml(entry.details || '-')}</td>
+            </tr>
+        `;
+    }).join('');
 }

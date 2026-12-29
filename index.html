@@ -147,6 +147,10 @@
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
                     <span>Devices</span>
                 </button>
+                <button class="nav-item" data-page="activity" id="navActivity">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    <span>Activity Log</span>
+                </button>
                 <button class="nav-item" data-page="settings" id="navSettings">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                     <span>Settings</span>
@@ -462,6 +466,40 @@
                 </div>
                 <section class="card card--flush">
                     <div id="devicesContainer" class="record-list"></div>
+                </section>
+            </div>
+
+            <!-- Activity Log Page (admin) -->
+            <div class="page" id="page-activity">
+                <div class="page-header">
+                    <div>
+                        <h1>Activity Log</h1>
+                        <p>Track who added, edited, deleted, checked out, or sent requests across the hotel.</p>
+                    </div>
+                    <div class="page-header-actions">
+                        <button class="btn btn-secondary" onclick="loadActivityLog()">Refresh</button>
+                    </div>
+                </div>
+                <section class="card card--flush">
+                    <div class="card-toolbar">
+                        <div class="search-field">
+                            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="activitySearch" placeholder="Search by user, room, or action..." oninput="renderActivityLog()">
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Who</th>
+                                    <th>Action</th>
+                                    <th>Details</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activityLogBody"></tbody>
+                        </table>
+                    </div>
                 </section>
             </div>
 
@@ -1179,7 +1217,7 @@
     <script src="js/firebase-config.js?v=20261227d"></script>
     <script src="js/credentials.js?v=20261227e"></script>
     <script src="js/security.js?v=20261229a"></script>
-    <script src="js/data.js?v=20261227d"></script>
-    <script src="js/app.js?v=20261230a"></script>
+    <script src="js/data.js?v=20261230b"></script>
+    <script src="js/app.js?v=20261230b"></script>
 </body>
 </html>
