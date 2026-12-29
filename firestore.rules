@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isSafeRequestType(t) {
-      return t in ['towel', 'water', 'chai', 'checkout', 'complaint', 'late_checkout', 'extend_stay', 'switch_room', 'other'];
+      return t in ['towel', 'water', 'chai', 'checkout', 'complaint', 'late_checkout', 'extend_stay', 'switch_room', 'update_details', 'other'];
     }
 
     // Helper: check that a booking belongs to the signed-in room user AND is active.
@@ -118,6 +118,8 @@ service cloud.firestore {
           && (!('requestedDate' in request.resource.data) || validShortStr(request.resource.data.requestedDate, 20))
           && (!('requestedRoomId' in request.resource.data) || validShortStr(request.resource.data.requestedRoomId, 80))
           && (!('requestedRoomNumber' in request.resource.data) || validShortStr(request.resource.data.requestedRoomNumber, 10))
+          && (!('requestedField' in request.resource.data) || validShortStr(request.resource.data.requestedField, 30))
+          && (!('requestedValue' in request.resource.data) || validShortStr(request.resource.data.requestedValue, 500))
           && (!('rating' in request.resource.data) || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5))
           && (!('note' in request.resource.data) || validShortStr(request.resource.data.note, 2000))
           && (!('image' in request.resource.data) || validShortStr(request.resource.data.image, 650000))
@@ -125,7 +127,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
             'id', 'roomNumber', 'roomId', 'bookingId', 'username',
             'type', 'category', 'categoryLabel', 'note', 'image',
-            'checkoutTime', 'requestedTime', 'requestedDate', 'requestedRoomId', 'requestedRoomNumber', 'rating',
+            'checkoutTime', 'requestedTime', 'requestedDate', 'requestedRoomId', 'requestedRoomNumber',
+            'requestedField', 'requestedValue', 'rating',
             'status', 'createdAt'
           ])
         );

@@ -32,7 +32,7 @@ let pendingConfirmRequestId = null; // request being confirmed in the ETA modal
 let notificationAudioCtx = null;
 let checkoutRatingValue = 0;
 let currentStayActionMode = 'extend'; // 'extend' | 'swap'
-let currentStayRequestType = 'late_checkout'; // 'late_checkout' | 'extend_stay' | 'switch_room'
+let currentStayRequestType = 'late_checkout'; // 'late_checkout' | 'extend_stay' | 'switch_room' | 'update_details'
 
 // Complaint categories shown in the guest "File a Complaint" modal
 const COMPLAINT_CATEGORIES = {
@@ -55,6 +55,7 @@ const UI_ICONS = {
     late_checkout: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
     extend_stay: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="12" y1="12" x2="12" y2="18"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
     switch_room: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>',
+    update_details: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
     electrical: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
     plumbing: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69 6.34 8.34a8 8 0 1 0 11.32 0Z"></path></svg>',
     ac: '<svg class="req-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line></svg>',
@@ -2407,6 +2408,7 @@ function requestTypeLabel(type) {
         late_checkout: 'Late Check-out',
         extend_stay: 'Extend Stay',
         switch_room: 'Switch Room',
+        update_details: 'Update Details',
         other: 'Request'
     })[type] || type;
 }
@@ -2439,6 +2441,19 @@ function requestDetailsHtml(r) {
     if (r.type === 'switch_room' && r.requestedRoomNumber) {
         html += `<div class="request-meta-line">Requested room: <strong>Room ${escapeHtml(r.requestedRoomNumber)}</strong></div>`;
     }
+    if (r.type === 'update_details' && (r.requestedField || r.requestedValue)) {
+        const fieldLabels = {
+            name: 'Full Name',
+            phone: 'Phone Number',
+            email: 'Email Address',
+            serialNo: 'ID / Serial Number',
+            notes: 'Notes',
+            other: 'Other'
+        };
+        const label = fieldLabels[r.requestedField] || r.requestedField || 'Detail';
+        const valText = r.requestedValue ? `: <strong>${escapeHtml(r.requestedValue)}</strong>` : '';
+        html += `<div class="request-meta-line">Requested update — ${escapeHtml(label)}${valText}</div>`;
+    }
     if (r.rating >= 1 && r.rating <= 5) {
         const stars = '\u2605'.repeat(r.rating) + '\u2606'.repeat(5 - r.rating);
         html += `<div class="request-rating-line"><span class="rating-stars">${stars}</span> <span>${r.rating}/5 stay rating</span></div>`;
@@ -2464,7 +2479,7 @@ function requestTimelineHtml(r) {
     const sentTime = r.createdAt ? formatRequestTime(r.createdAt) : '';
     const confTime = r.confirmedAt ? formatRequestTime(r.confirmedAt) : '';
     const doneTime = r.resolvedAt ? formatRequestTime(r.resolvedAt) : '';
-    const doneLabel = (r.type === 'late_checkout' || r.type === 'extend_stay' || r.type === 'switch_room') ? 'Closed' : 'Delivered';
+    const doneLabel = (r.type === 'late_checkout' || r.type === 'extend_stay' || r.type === 'switch_room' || r.type === 'update_details') ? 'Closed' : 'Delivered';
     return `
         <div class="req-timeline" aria-label="Request progress">
             <div class="req-step done">
@@ -2810,26 +2825,36 @@ async function submitCheckoutRequest(event) {
 
 async function openStayRequestModal(type) {
     if (!guestBooking || !guestRoom || !authSession) return;
-    currentStayRequestType = (type === 'extend_stay' || type === 'switch_room') ? type : 'late_checkout';
+    currentStayRequestType = (type === 'extend_stay' || type === 'switch_room' || type === 'update_details') ? type : 'late_checkout';
     const isExtend = currentStayRequestType === 'extend_stay';
     const isSwitch = currentStayRequestType === 'switch_room';
+    const isDetails = currentStayRequestType === 'update_details';
     const title = document.getElementById('stayRequestTitle');
     if (title) {
-        title.textContent = isSwitch ? 'Request Room Switch' : (isExtend ? 'Request Stay Extension' : 'Request Late Check-out');
+        title.textContent = isDetails
+            ? 'Request Detail Update'
+            : (isSwitch ? 'Request Room Switch' : (isExtend ? 'Request Stay Extension' : 'Request Late Check-out'));
     }
-    document.getElementById('stayRequestLateFields').style.display = (!isExtend && !isSwitch) ? 'block' : 'none';
+    document.getElementById('stayRequestLateFields').style.display = (!isExtend && !isSwitch && !isDetails) ? 'block' : 'none';
     document.getElementById('stayRequestExtendFields').style.display = isExtend ? 'block' : 'none';
     const switchFields = document.getElementById('stayRequestSwitchFields');
     if (switchFields) switchFields.style.display = isSwitch ? 'block' : 'none';
+    const detailsFields = document.getElementById('stayRequestDetailsFields');
+    if (detailsFields) detailsFields.style.display = isDetails ? 'block' : 'none';
     const noteEl = document.getElementById('stayRequestNote');
     if (noteEl) {
         noteEl.value = '';
-        noteEl.placeholder = isSwitch
-            ? 'e.g. Prefer a quiet room or ground floor'
-            : 'e.g. Our train leaves in the evening';
+        noteEl.placeholder = isDetails
+            ? 'Any extra details (e.g. spelling correction or ID photo update)'
+            : (isSwitch ? 'e.g. Prefer a quiet room or ground floor' : 'e.g. Our train leaves in the evening');
     }
 
-    if (isSwitch) {
+    if (isDetails) {
+        const fieldEl = document.getElementById('stayRequestDetailField');
+        const valEl = document.getElementById('stayRequestDetailValue');
+        if (fieldEl) fieldEl.value = 'phone';
+        if (valEl) valEl.value = '';
+    } else if (isSwitch) {
         const select = document.getElementById('stayRequestRoomSelect');
         if (select) {
             select.innerHTML = '<option value="">No preference (any available room)</option>';
@@ -2895,6 +2920,7 @@ async function submitStayRequest(event) {
     if (!guestBooking || !guestRoom || !authSession || isSaving) return;
     const isExtend = currentStayRequestType === 'extend_stay';
     const isSwitch = currentStayRequestType === 'switch_room';
+    const isDetails = currentStayRequestType === 'update_details';
     const note = (document.getElementById('stayRequestNote').value || '').trim();
     const req = {
         id: generateId(),
@@ -2907,7 +2933,16 @@ async function submitStayRequest(event) {
         status: 'pending',
         createdAt: new Date().toISOString()
     };
-    if (isSwitch) {
+    if (isDetails) {
+        const field = document.getElementById('stayRequestDetailField').value || 'other';
+        const val = (document.getElementById('stayRequestDetailValue').value || '').trim();
+        if (!val && !note) {
+            showToast('Please enter the new value or explain the change in the note', 'error');
+            return;
+        }
+        req.requestedField = field;
+        req.requestedValue = val;
+    } else if (isSwitch) {
         const select = document.getElementById('stayRequestRoomSelect');
         if (select && select.value) {
             const opt = select.options[select.selectedIndex];
@@ -2935,7 +2970,9 @@ async function submitStayRequest(event) {
     try {
         await createRequest(req);
         closeStayRequestModal();
-        showToast(isSwitch ? 'Room switch request sent' : (isExtend ? 'Extension request sent' : 'Late check-out request sent'));
+        showToast(isDetails
+            ? 'Detail update request sent'
+            : (isSwitch ? 'Room switch request sent' : (isExtend ? 'Extension request sent' : 'Late check-out request sent')));
         renderGuestRequests();
     } catch (err) {
         console.error('Stay request error:', err);
@@ -3084,7 +3121,7 @@ function renderAdminRequests() {
         } else if (r.status === 'done') {
             actions += `<button class="btn btn-danger btn-sm" onclick="deleteRequestPermanently('${escapeHtml(r.id)}')">Delete</button>`;
         } else if (r.status === 'pending') {
-            if (r.type === 'late_checkout' || r.type === 'extend_stay' || r.type === 'switch_room') {
+            if (r.type === 'late_checkout' || r.type === 'extend_stay' || r.type === 'switch_room' || r.type === 'update_details') {
                 actions += `<button class="btn btn-primary btn-sm" onclick="approveStayRequest('${escapeHtml(r.id)}')">Approve</button>`;
                 actions += `<button class="btn btn-secondary btn-sm" onclick="declineStayRequest('${escapeHtml(r.id)}')">Decline</button>`;
             } else {
@@ -3676,6 +3713,20 @@ async function approveStayRequest(requestId) {
             await syncGuestActiveRoomEmails(gids);
             await updateRequestStatus(r.id, 'confirmed', 'Approved — moved to Room ' + targetRoom.number);
             showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + targetRoom.number);
+        } else if (r.type === 'update_details') {
+            const field = r.requestedField || 'other';
+            const allowedFields = new Set(['name', 'phone', 'email', 'serialNo', 'notes']);
+            const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+            const guest = guestIds.length ? getGuestById(guestIds[0]) : null;
+            if (allowedFields.has(field) && r.requestedValue && guest) {
+                const updatedGuest = { ...guest, [field]: r.requestedValue };
+                await saveGuestData(updatedGuest);
+                await updateRequestStatus(r.id, 'confirmed', 'Approved — your details have been updated');
+                showToast('Guest details updated for Room ' + r.roomNumber);
+            } else {
+                await updateRequestStatus(r.id, 'confirmed', 'Approved — front desk will update your details shortly');
+                showToast('Marked approved. Update the guest profile in Guests if needed.');
+            }
         }
         await loadRequests();
         renderDashboard();

@@ -638,6 +638,7 @@
                             <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('late_checkout')">Late Check-out</button>
                             <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('extend_stay')">Extend Stay</button>
                             <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('switch_room')">Switch Room</button>
+                            <button class="btn btn-secondary btn-sm" onclick="openStayRequestModal('update_details')">Update Details</button>
                         </div>
                     </section>
 
@@ -1109,6 +1110,23 @@
                     <select id="stayRequestRoomSelect"></select>
                     <p class="field-hint" id="stayRequestSwitchHint">The front desk will confirm and move your booking.</p>
                 </div>
+                <div id="stayRequestDetailsFields" style="display:none;">
+                    <div class="form-group">
+                        <label for="stayRequestDetailField">What would you like to update?</label>
+                        <select id="stayRequestDetailField">
+                            <option value="phone">Phone Number</option>
+                            <option value="email">Email Address</option>
+                            <option value="name">Full Name</option>
+                            <option value="serialNo">ID / Serial Number</option>
+                            <option value="notes">Notes</option>
+                            <option value="other">Other (explain in note below)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="stayRequestDetailValue">Correct / new value</label>
+                        <input type="text" id="stayRequestDetailValue" placeholder="Enter the updated detail">
+                    </div>
+                </div>
                 <div class="form-group">
                     <label for="stayRequestNote">Note for the front desk (optional)</label>
                     <textarea id="stayRequestNote" rows="3" placeholder="e.g. Our train leaves in the evening"></textarea>
@@ -1162,6 +1180,6 @@
     <script src="js/credentials.js?v=20261227e"></script>
     <script src="js/security.js?v=20261229a"></script>
     <script src="js/data.js?v=20261227d"></script>
-    <script src="js/app.js?v=20261229d"></script>
+    <script src="js/app.js?v=20261229e"></script>
 </body>
 </html>
