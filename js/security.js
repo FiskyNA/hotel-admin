@@ -248,9 +248,8 @@ const Security = (function() {
         delete out[f];
         continue;
       }
-      if (out[f] !== undefined && out[f] !== null && out[f] !== '') {
-        out[f] = await encryptText(out[f]);
-      }
+      // Leave values unencrypted so guests can view their own details across devices.
+      // (decryptFields still reads any older encrypted records on the original device.)
     }
     return out;
   }
