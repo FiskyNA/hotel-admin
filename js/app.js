@@ -3206,6 +3206,7 @@ async function openStayRequestModal(type) {
         if (valEl) valEl.value = '';
     } else if (isSwitch) {
         const select = document.getElementById('stayRequestRoomSelect');
+        const switchHint = document.getElementById('stayRequestSwitchHint');
         if (select) {
             select.innerHTML = '<option value="">No preference (any available room)</option>';
             try {
@@ -3219,7 +3220,20 @@ async function openStayRequestModal(type) {
                 availRooms = availRooms
                     .filter(r => r.id !== guestRoom.id)
                     .sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
-                availRooms.forEach(r => {
+                // Only list rooms that stay free for the rest of THIS guest's stay,
+                // not just rooms marked available at this moment.
+                const moveStart = getToday();
+                const moveEnd = guestBooking.checkOut;
+                const checks = await Promise.all(availRooms.map(async r => {
+                    try {
+                        const avail = await isRoomAvailable(r.id, moveStart, moveEnd, guestBooking.id);
+                        return avail.available ? r : null;
+                    } catch (e) {
+                        return null;
+                    }
+                }));
+                const freeRooms = checks.filter(Boolean);
+                freeRooms.forEach(r => {
                     const opt = document.createElement('option');
                     opt.value = r.id;
                     opt.dataset.roomNumber = String(r.number || '');
@@ -3229,6 +3243,11 @@ async function openStayRequestModal(type) {
                     opt.textContent = labelParts.join(' · ');
                     select.appendChild(opt);
                 });
+                if (switchHint) {
+                    switchHint.textContent = freeRooms.length
+                        ? 'Only rooms free from today until your check-out (' + formatDisplayDate(moveEnd) + ') are listed. The front desk will confirm and move your booking.'
+                        : 'No specific rooms are free for your whole stay right now. You can still send a no-preference request and the front desk will help.';
+                }
             } catch (e) {
                 console.warn('Could not load available rooms for switch request', e);
             }
@@ -3767,7 +3786,7 @@ function showStayActionError(msg) {
     el.style.display = msg ? 'block' : 'none';
 }
 
-function openStayActionModal(mode) {
+async function openStayActionModal(mode) {
     if (!currentRoomId) return;
     const room = getRoomById(currentRoomId);
     const booking = getActiveBookingForRoom(currentRoomId);
@@ -3788,10 +3807,22 @@ function openStayActionModal(mode) {
 
     if (isSwap) {
         const swapSelect = document.getElementById('swapNewRoom');
-        const options = [...cachedRooms]
+        const candidates = [...cachedRooms]
             .filter(r => r.id !== room.id && r.status === 'available')
             .sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
-        swapSelect.innerHTML = '<option value="">Select available room</option>' +
+        // Only offer rooms that are free from today until this booking checks out.
+        const moveStart = getToday();
+        const checks = await Promise.all(candidates.map(async r => {
+            try {
+                const avail = await isRoomAvailable(r.id, moveStart, booking.checkOut, booking.id);
+                return avail.available ? r : null;
+            } catch (e) {
+                return null;
+            }
+        }));
+        const options = checks.filter(Boolean);
+        swapSelect.innerHTML = '<option value="">' +
+            (options.length ? 'Select available room' : 'No rooms available for the rest of this stay') + '</option>' +
             options.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.number)} - ${escapeHtml(r.type)} ${escapeHtml(r.bedType)}</option>`).join('');
     } else {
         const minDate = addDays(booking.checkOut, 1);
@@ -4086,11 +4117,12 @@ async function approveStayRequest(requestId) {
             showToast('Stay extended for Room ' + r.roomNumber);
         } else if (r.type === 'switch_room') {
             const targetRoom = r.requestedRoomId ? getRoomById(r.requestedRoomId) : null;
-            if (!targetRoom) {
+            if (!targetRoom || targetRoom.id === booking.roomId) {
                 showToast('Please pick a new room using Move Guest on Room ' + r.roomNumber, 'error');
                 return;
             }
-            const avail = await isRoomAvailable(targetRoom.id, booking.checkIn, booking.checkOut, booking.id);
+            // The guest is moving now, so check availability from today (not from their original check-in).
+            const avail = await isRoomAvailable(targetRoom.id, getToday(), booking.checkOut, booking.id);
             if (!avail.available) {
                 const ref = (avail.conflict && avail.conflict.reference) ? (' (' + avail.conflict.reference + ')') : '';
                 showToast('Cannot approve: Room ' + targetRoom.number + ' is already booked' + ref, 'error');
