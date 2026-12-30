@@ -12,7 +12,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn()
-        && request.auth.token.email == 'admin@hotel-admin.local'
+        && request.auth.token.email in ['admin@hotel-admin.local', 'creator@hotel-admin.local']
         && request.auth.token.email_verified == true;
     }
 

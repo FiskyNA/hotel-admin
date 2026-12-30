@@ -11,6 +11,12 @@ const HOTEL_CREDENTIALS = {
     role: 'admin',
     displayName: 'Hotel Administrator'
   },
+  // Creator - full admin access
+  creator: {
+    password: 'dev6',
+    role: 'admin',
+    displayName: 'Creator'
+  },
   // Room accounts - id is room{number}, password follows class{number}
   room101: { password: 'class101', role: 'guest', displayName: 'Room 101' },
   room102: { password: 'class102', role: 'guest', displayName: 'Room 102' },
@@ -47,7 +53,7 @@ function getCredential(username) {
 function isValidAccountId(username) {
   if (!username) return false;
   const u = username.trim().toLowerCase().replace(/\s+/g, '');
-  if (u === 'admin') return true;
+  if (u === 'admin' || u === 'creator') return true;
   return /^room\d+$/.test(u) && Boolean(HOTEL_CREDENTIALS[u]);
 }
 
@@ -55,7 +61,8 @@ function isValidAccountId(username) {
  * Is the account an admin (direct control of check-in & features)?
  */
 function isAdminAccount(username) {
-  return username && username.trim() === 'admin';
+  const cred = getCredential(username);
+  return Boolean(cred && cred.role === 'admin');
 }
 
 /**

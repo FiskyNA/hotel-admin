@@ -1848,17 +1848,22 @@ function updateTopbar(session) {
     if (session) {
         right.style.display = 'flex';
         const isAdmin = session.role === 'admin';
-        const cred = isAdmin ? null : lookupCredential(session.username);
+        const isCreator = session.username === 'creator';
+        const cred = lookupCredential(session.username);
         const roomDigits = String(session.username || '').replace(/^room/i, '');
-        const displayLabel = isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + roomDigits));
+        const displayLabel = isCreator
+            ? 'Creator'
+            : (isAdmin ? 'Administrator' : ((cred && cred.displayName) || ('Room ' + roomDigits)));
         if (titleEl) titleEl.textContent = isAdmin ? 'Front Desk' : 'Guest Portal';
         if (currentEl) currentEl.textContent = isAdmin ? 'Dashboard' : 'My Room';
         if (roleTagEl) roleTagEl.textContent = isAdmin ? 'Rajgir · Front Desk' : 'Rajgir · Guest Portal';
         if (userEl) userEl.textContent = displayLabel;
         if (sideNameEl) sideNameEl.textContent = displayLabel;
-        if (sideMetaEl) sideMetaEl.textContent = isAdmin ? 'Staff account' : 'In-room session';
+        if (sideMetaEl) sideMetaEl.textContent = isCreator ? 'Creator account' : (isAdmin ? 'Staff account' : 'In-room session');
         if (avatarEl) {
-            if (isAdmin) {
+            if (isCreator) {
+                avatarEl.textContent = 'CR';
+            } else if (isAdmin) {
                 avatarEl.textContent = 'AD';
             } else {
                 const digits = String(session.username || '').replace(/\D+/g, '');

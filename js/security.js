@@ -8,7 +8,7 @@ const SECURITY_CONFIG = {
   RATE_LIMIT_WINDOW_MS: 15 * 60 * 1000,   // 15-minute window
   MAX_LOGIN_ATTEMPTS: 5,                   // failed logins allowed per window
   LOCKOUT_MS: 30 * 60 * 1000,              // lockout after max attempts
-  SESSION_TTL_MS: 24 * 60 * 60 * 1000,     // session lives 24 hours
+  SESSION_TTL_MS: 24 * 60 * 60 * 1000,     // guest session lives 24 hours (admin stays signed in)
   ENCRYPTION_ALG: 'AES-GCM',
   KEY_LENGTH: 256,
   UNDECRYPTABLE_LABEL: '[Encrypted on another device]'
@@ -288,8 +288,12 @@ const Security = (function() {
     const email = usernameToEmail(username);
     const cred = await fbAuth.signInWithEmailAndPassword(email, password);
     const adminName = (typeof AUTH_CONFIG !== 'undefined' && AUTH_CONFIG.adminUsername) || 'admin';
-    const role = username === adminName ? 'admin' : 'guest';
-    return { user: cred.user, role, displayName: role === 'admin' ? 'Hotel Administrator' : ('Room ' + username.replace(/^room/i, '')) };
+    const isAdmin = username === adminName || username === 'creator';
+    const role = isAdmin ? 'admin' : 'guest';
+    const displayName = username === 'creator'
+      ? 'Creator'
+      : (isAdmin ? 'Hotel Administrator' : ('Room ' + username.replace(/^room/i, '')));
+    return { user: cred.user, role, displayName };
   }
 
   // ---------- Session / device tracking ----------
@@ -321,7 +325,14 @@ const Security = (function() {
     };
     if (authUid) session.authUid = authUid;
     currentSession = session;
-    sessionStorage.setItem('hotel_session', JSON.stringify(session));
+    const serialized = JSON.stringify(session);
+    if (role === 'admin') {
+      localStorage.setItem('hotel_session', serialized);
+      sessionStorage.removeItem('hotel_session');
+    } else {
+      sessionStorage.setItem('hotel_session', serialized);
+      localStorage.removeItem('hotel_session');
+    }
     try {
       await db.collection('deviceSessions').doc(sessionId).set(session);
       await deactivateSiblingSessions(deviceId, username, sessionId);
@@ -373,12 +384,13 @@ const Security = (function() {
   }
 
   async function loadSession() {
-    const raw = sessionStorage.getItem('hotel_session');
+    const raw = sessionStorage.getItem('hotel_session') || localStorage.getItem('hotel_session');
     if (!raw) return null;
     try {
       const s = JSON.parse(raw);
       const now = Date.now();
-      if (!s || !s.sessionId || !s.loginAt || new Date(s.loginAt).getTime() + SECURITY_CONFIG.SESSION_TTL_MS < now) {
+      const isAdmin = s && s.role === 'admin';
+      if (!s || !s.sessionId || !s.loginAt || (!isAdmin && new Date(s.loginAt).getTime() + SECURITY_CONFIG.SESSION_TTL_MS < now)) {
         logout('Your session expired. Please sign in again.');
         return null;
       }
@@ -481,6 +493,7 @@ const Security = (function() {
     const oldSession = currentSession;
     currentSession = null;
     sessionStorage.removeItem('hotel_session');
+    localStorage.removeItem('hotel_session');
     if (message) sessionStorage.setItem('hotel_logout_message', message);
     // Mark current session inactive and sign out of Firebase Auth (bounded wait).
     const tasks = [];
