@@ -4719,3 +4719,358 @@ html[lang="hi"] {
     align-items: center;
     gap: 8px;
 }
+
+/* ============================================================================
+   Hotel Classic Photo Logo Emblem
+   ============================================================================ */
+.brand-mark--photo {
+    padding: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid rgba(197, 146, 46, 0.55);
+    background: #2a1d11;
+    box-shadow: 0 2px 6px rgba(42, 29, 17, 0.2);
+}
+
+.brand-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 42%;
+    transform: scale(1.18);
+    display: block;
+}
+
+/* ============================================================================
+   #4 Returning Guest Stay History
+   ============================================================================ */
+.guest-history-section {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.guest-history-section h3 {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 10px;
+}
+
+.guest-history-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.guest-history-stat {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    min-width: 110px;
+}
+
+.guest-history-stat span {
+    display: block;
+    font-size: 11px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.guest-history-stat strong {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--ink);
+}
+
+.guest-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.guest-history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-size: 12.5px;
+}
+
+.guest-history-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.guest-history-meta small {
+    color: var(--ink-muted);
+    font-size: 11.5px;
+}
+
+/* ============================================================================
+   #6 Smart Conflict / Turnover Warning Banner
+   ============================================================================ */
+.conflict-banner {
+    background: #fff7ed;
+    border: 1px solid #f0c98d;
+    border-left: 4px solid #c57a1f;
+    border-radius: var(--radius-sm);
+    padding: 11px 14px;
+    margin-bottom: 14px;
+    color: #6b3f0b;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.conflict-banner--inset {
+    margin: 14px 16px 0;
+}
+
+.conflict-banner-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.conflict-banner-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.conflict-pill {
+    border: 1px solid #e5b772;
+    background: #ffffff;
+    color: #6b3f0b;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.conflict-pill:hover {
+    background: #fdebd3;
+}
+
+.conflict-pill--overlap {
+    border-color: #e6a8a5;
+    background: #fef2f2;
+    color: #8f2d28;
+}
+
+.conflict-pill--overlap:hover {
+    background: #fee2e2;
+}
+
+/* ============================================================================
+   #9 Occupancy & Revenue Charts
+   ============================================================================ */
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 12px;
+}
+
+.chart-panel {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.chart-panel-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.chart-panel-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-weight: 500;
+    font-family: var(--font-mono);
+}
+
+.mini-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 110px;
+    padding-top: 10px;
+}
+
+.mini-bar-col {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.mini-bar-track {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(203, 188, 162, 0.25);
+    border-radius: 4px 4px 2px 2px;
+    overflow: hidden;
+}
+
+.mini-bar-fill {
+    width: 100%;
+    background: linear-gradient(180deg, #c5922e 0%, #4a2e16 100%);
+    border-radius: 4px 4px 0 0;
+    min-height: 2px;
+    transition: height 0.25s ease;
+}
+
+.mini-bar-fill--rev {
+    background: linear-gradient(180deg, #c47144 0%, #6d3a1f 100%);
+}
+
+.mini-bar-label {
+    font-size: 9.5px;
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.mix-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 4px;
+}
+
+.mix-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mix-row-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-secondary);
+}
+
+.mix-row-head strong {
+    font-family: var(--font-mono);
+    color: var(--ink);
+}
+
+.mix-track {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(203, 188, 162, 0.35);
+    overflow: hidden;
+}
+
+.mix-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+}
+
+.mix-fill--gold {
+    background: var(--brass);
+}
+
+.mix-fill--terra {
+    background: var(--terracotta);
+}
+
+.mix-fill--green {
+    background: var(--ok-dot);
+}
+
+@media (max-width: 1024px) {
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================================
+   #10 Hotel Info & Wi-Fi Card (Guest Portal)
+   ============================================================================ */
+.hotel-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.hotel-info-item {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.hotel-info-item--wide {
+    grid-column: 1 / -1;
+}
+
+.hotel-info-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    font-weight: 600;
+}
+
+.hotel-info-value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink);
+    flex-wrap: wrap;
+}
+
+.hotel-info-link {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.hotel-info-link:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+    .hotel-info-grid {
+        grid-template-columns: 1fr;
+    }
+}

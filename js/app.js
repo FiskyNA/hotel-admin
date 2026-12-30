@@ -588,6 +588,7 @@ function startRequestsListener() {
             updateRequestsBadge();
             renderAdminRequests();
             renderReports();
+    if (typeof renderDashboardCharts === 'function') renderDashboardCharts();
         }, () => { /* ignore transient listener errors */ });
     } catch (e) { /* ignore */ }
 }
@@ -1174,6 +1175,7 @@ function renderBookings() {
 
     const tbody = document.getElementById('bookingsBody');
     updateBookingsViewCounts();
+    if (typeof renderConflictBanners === 'function') renderConflictBanners();
     if (filtered.length === 0) {
         const hasAny = bookings.length > 0;
         const emptyAction = hasAny
@@ -1813,7 +1815,16 @@ function openGuestDetailModal(id) {
                 </div>
             </div>
         </div>
+        ${buildGuestStayHistoryHtml(id)}
     `;
+
+    const bookAgainBtn = document.getElementById('bookAgainFromDetail');
+    if (bookAgainBtn) {
+        bookAgainBtn.onclick = function() {
+            closeGuestDetailModal();
+            bookAgainForGuest(id);
+        };
+    }
 
     document.getElementById('showIdFromDetail').onclick = function() {
         showGuestIdView(id);
@@ -5212,6 +5223,7 @@ async function openBookingForRoomAndDate(roomId, dateStr) {
 }
 
 function renderCalendar() {
+    if (typeof renderConflictBanners === 'function') renderConflictBanners();
     const wrap = document.getElementById('calendarGridWrap');
     const rangeLabel = document.getElementById('calendarRangeLabel');
     if (!wrap) return;
@@ -5339,3 +5351,259 @@ window.onLanguageChange = function () {
         renderDailyRegister();
     }
 };
+
+/* ============================================================================
+   #4 Returning Guest Stay History & Quick Book Again
+   ============================================================================ */
+
+function buildGuestStayHistoryHtml(guestId) {
+    const stays = (cachedBookings || [])
+        .filter(b => {
+            const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+            return gids.includes(guestId);
+        })
+        .sort((a, b) => String(b.checkIn || '').localeCompare(String(a.checkIn || '')));
+
+    const totalSpent = stays
+        .filter(b => b.status !== 'Cancelled')
+        .reduce((sum, b) => sum + (Number(b.totalPrice) || 0), 0);
+
+    const rowsHtml = stays.length === 0
+        ? '<div class="activity-empty">No past bookings recorded for this guest yet.</div>'
+        : stays.map(b => {
+            const room = getRoomById(b.roomId);
+            const nights = calculateNights(b.checkIn, b.checkOut);
+            const st = b.status || 'Confirmed';
+            return `
+                <div class="guest-history-item">
+                    <div class="guest-history-meta">
+                        <strong>Room ${escapeHtml(room ? room.number : '-')} &middot; ${escapeHtml(formatDisplayDate(b.checkIn))} &rarr; ${escapeHtml(formatDisplayDate(b.checkOut))}</strong>
+                        <small>${escapeHtml(b.reference || '-')} &middot; ${nights} night${nights === 1 ? '' : 's'} &middot; ${escapeHtml(st)}</small>
+                    </div>
+                    <div class="mono"><strong>${b.totalPrice > 0 ? ('\u20B9' + Number(b.totalPrice).toLocaleString('en-IN')) : '-'}</strong></div>
+                </div>`;
+        }).join('');
+
+    return `
+        <div class="guest-history-section">
+            <h3>Stay History</h3>
+            <div class="guest-history-stats">
+                <div class="guest-history-stat"><span>Total Stays</span><strong>${stays.length}</strong></div>
+                <div class="guest-history-stat"><span>Total Spent</span><strong>\u20B9${totalSpent.toLocaleString('en-IN')}</strong></div>
+            </div>
+            <div class="guest-history-list">${rowsHtml}</div>
+        </div>`;
+}
+
+async function bookAgainForGuest(guestId) {
+    const guest = getGuestById(guestId);
+    if (!guest) return;
+    await openBookingModal();
+    bookingGuestDrafts = [guestDraftFromGuest(guest)];
+    const adultsInput = document.getElementById('bookingAdults');
+    const childrenInput = document.getElementById('bookingChildren');
+    if (adultsInput) adultsInput.value = '1';
+    if (childrenInput) childrenInput.value = '0';
+    renderGuestCards();
+    showToast('Guest profile pre-filled — pick room & dates', 'info', 3000);
+}
+
+/* ============================================================================
+   #6 Smart Conflict & Back-to-Back Turnover Warnings
+   ============================================================================ */
+
+function detectBookingConflicts() {
+    const active = (cachedBookings || []).filter(b =>
+        b && b.roomId && b.checkIn && b.checkOut &&
+        b.status !== 'Cancelled' && b.status !== 'Checked-Out'
+    );
+    const byRoom = new Map();
+    active.forEach(b => {
+        if (!byRoom.has(b.roomId)) byRoom.set(b.roomId, []);
+        byRoom.get(b.roomId).push(b);
+    });
+
+    const warnings = [];
+    byRoom.forEach((list, roomId) => {
+        const sorted = list.slice().sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)));
+        const room = getRoomById(roomId);
+        const roomNum = room ? room.number : '?';
+        for (let i = 0; i < sorted.length; i++) {
+            for (let j = i + 1; j < sorted.length; j++) {
+                const a = sorted[i];
+                const b = sorted[j];
+                if (a.checkOut > b.checkIn && b.checkOut > a.checkIn) {
+                    warnings.push({
+                        type: 'overlap',
+                        roomNum,
+                        bookingId: b.id,
+                        label: `Rm ${roomNum}: overlap (${formatShortDate(b.checkIn)}–${formatShortDate(b.checkOut)})`
+                    });
+                } else if (a.checkOut === b.checkIn) {
+                    warnings.push({
+                        type: 'turnover',
+                        roomNum,
+                        bookingId: b.id,
+                        label: `Rm ${roomNum}: same-day turnover (${formatShortDate(a.checkOut)})`
+                    });
+                }
+            }
+        }
+    });
+    return warnings;
+}
+
+function renderConflictBanners() {
+    const warnings = detectBookingConflicts();
+    const ids = ['bookingsConflictBanner', 'calendarConflictBanner'];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (warnings.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return;
+        }
+        const overlaps = warnings.filter(w => w.type === 'overlap').length;
+        const title = overlaps > 0
+            ? `${overlaps} double-booking overlap${overlaps === 1 ? '' : 's'} & ${warnings.length - overlaps} turnover${(warnings.length - overlaps) === 1 ? '' : 's'} detected`
+            : `${warnings.length} same-day room turnover${warnings.length === 1 ? '' : 's'} to watch (check-out / check-in same day)`;
+        el.innerHTML = `
+            <div class="conflict-banner-title">\u26A0 ${escapeHtml(title)}</div>
+            <div class="conflict-banner-list">
+                ${warnings.slice(0, 8).map(w => `
+                    <button type="button" class="conflict-pill${w.type === 'overlap' ? ' conflict-pill--overlap' : ''}" onclick="openBookingModal('${escapeHtml(w.bookingId)}')">
+                        ${escapeHtml(w.label)}
+                    </button>
+                `).join('')}
+            </div>`;
+        el.style.display = 'block';
+    });
+}
+
+/* ============================================================================
+   #9 Occupancy & Revenue Visual Charts (Dashboard)
+   ============================================================================ */
+
+function renderDashboardCharts() {
+    const wrap = document.getElementById('dashboardChartsWrap');
+    if (!wrap) return;
+
+    const rooms = cachedRooms || [];
+    const bookings = (cachedBookings || []).filter(b => b && b.status !== 'Cancelled');
+    const totalRooms = Math.max(1, rooms.length);
+    const today = getToday();
+
+    // 1. 14-day occupancy % chart (last 13 days + today)
+    const occDays = [];
+    for (let i = 13; i >= 0; i--) {
+        const iso = addDays(today, -i);
+        const occupied = bookings.filter(b => iso >= b.checkIn && iso < b.checkOut).length;
+        const pct = Math.min(100, Math.round((occupied / totalRooms) * 100));
+        occDays.push({ iso, label: iso.slice(8), pct, occupied });
+    }
+    const avgOcc = Math.round(occDays.reduce((s, d) => s + d.pct, 0) / occDays.length);
+
+    // 2. Last 6 months revenue trend
+    const now = new Date();
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        const label = d.toLocaleDateString((typeof I18n !== 'undefined' && I18n.getLocale) ? I18n.getLocale() : 'en-IN', { month: 'short' });
+        const rev = bookings
+            .filter(b => String(b.checkIn || '').slice(0, 7) === key)
+            .reduce((s, b) => s + (Number(b.totalPrice) || 0), 0);
+        months.push({ key, label, rev });
+    }
+    const maxRev = Math.max(1, ...months.map(m => m.rev));
+    const totalSixMonthRev = months.reduce((s, m) => s + m.rev, 0);
+
+    // 3. Booking Mix (AC vs Non-AC, Walk-in vs Online)
+    const acCount = bookings.filter(b => {
+        const r = getRoomById(b.roomId);
+        return r && r.type === 'AC';
+    }).length;
+    const nonAcCount = Math.max(0, bookings.length - acCount);
+    const onlineCount = bookings.filter(b => b.source === 'online').length;
+    const walkInCount = Math.max(0, bookings.length - onlineCount);
+    const totalBk = Math.max(1, bookings.length);
+
+    wrap.innerHTML = `
+        <div class="chart-panel">
+            <div class="chart-panel-title">
+                <span>14-Day Occupancy</span>
+                <span class="chart-panel-sub">Avg ${avgOcc}%</span>
+            </div>
+            <div class="mini-bars">
+                ${occDays.map(d => `
+                    <div class="mini-bar-col" title="${escapeHtml(formatDisplayDate(d.iso))}: ${d.occupied}/${rooms.length} rooms (${d.pct}%)">
+                        <div class="mini-bar-track">
+                            <div class="mini-bar-fill" style="height:${Math.max(d.pct, 3)}%"></div>
+                        </div>
+                        <span class="mini-bar-label">${escapeHtml(d.label)}</span>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+
+        <div class="chart-panel">
+            <div class="chart-panel-title">
+                <span>6-Month Revenue</span>
+                <span class="chart-panel-sub">${formatRs(totalSixMonthRev)}</span>
+            </div>
+            <div class="mini-bars">
+                ${months.map(m => {
+                    const h = m.rev > 0 ? Math.max(6, Math.round((m.rev / maxRev) * 100)) : 2;
+                    return `
+                        <div class="mini-bar-col" title="${escapeHtml(m.label)}: ${formatRs(m.rev)}">
+                            <div class="mini-bar-track">
+                                <div class="mini-bar-fill mini-bar-fill--rev" style="height:${h}%"></div>
+                            </div>
+                            <span class="mini-bar-label">${escapeHtml(m.label)}</span>
+                        </div>`;
+                }).join('')}
+            </div>
+        </div>
+
+        <div class="chart-panel">
+            <div class="chart-panel-title">
+                <span>Booking Mix</span>
+                <span class="chart-panel-sub">${bookings.length} total</span>
+            </div>
+            <div class="mix-bars">
+                <div class="mix-row">
+                    <div class="mix-row-head"><span>AC Rooms</span><strong>${Math.round((acCount / totalBk) * 100)}% (${acCount})</strong></div>
+                    <div class="mix-track"><div class="mix-fill mix-fill--gold" style="width:${Math.round((acCount / totalBk) * 100)}%"></div></div>
+                </div>
+                <div class="mix-row">
+                    <div class="mix-row-head"><span>Non-AC Rooms</span><strong>${Math.round((nonAcCount / totalBk) * 100)}% (${nonAcCount})</strong></div>
+                    <div class="mix-track"><div class="mix-fill" style="width:${Math.round((nonAcCount / totalBk) * 100)}%"></div></div>
+                </div>
+                <div class="mix-row">
+                    <div class="mix-row-head"><span>Walk-in</span><strong>${Math.round((walkInCount / totalBk) * 100)}% (${walkInCount})</strong></div>
+                    <div class="mix-track"><div class="mix-fill mix-fill--terra" style="width:${Math.round((walkInCount / totalBk) * 100)}%"></div></div>
+                </div>
+                <div class="mix-row">
+                    <div class="mix-row-head"><span>Online</span><strong>${Math.round((onlineCount / totalBk) * 100)}% (${onlineCount})</strong></div>
+                    <div class="mix-track"><div class="mix-fill mix-fill--green" style="width:${Math.round((onlineCount / totalBk) * 100)}%"></div></div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+/* ============================================================================
+   #10 Quick Copy Helper (Guest Portal Hotel Info & Wi-Fi Card)
+   ============================================================================ */
+
+function copyQuickText(text, successMsg) {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(String(text))
+            .then(() => showToast(successMsg || 'Copied!'))
+            .catch(() => showToast(successMsg || 'Copied!'));
+    } else {
+        showToast(successMsg || 'Copied!');
+    }
+}

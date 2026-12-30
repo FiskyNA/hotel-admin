@@ -522,7 +522,29 @@ const I18n = (function () {
     'Overdue check-out:': 'समय पार चेक-आउट:',
     'Remind': 'रिमाइंड',
     'Send WhatsApp check-out reminder': 'WhatsApp चेक-आउट रिमाइंडर भेजें',
-    'Send WhatsApp booking confirmation & location': 'WhatsApp बुकिंग कन्फर्मेशन और लोकेशन भेजें'
+    'Send WhatsApp booking confirmation & location': 'WhatsApp बुकिंग कन्फर्मेशन और लोकेशन भेजें',
+    'Book Again': 'फिर से बुक करें',
+    'Stay History': 'प्रवास इतिहास',
+    'Total Stays': 'कुल प्रवास',
+    'Total Spent': 'कुल खर्च',
+    'No past bookings recorded for this guest yet.': 'इस अतिथि के लिए अभी कोई पिछली बुकिंग दर्ज नहीं है।',
+    'Occupancy & Revenue Trends': 'ऑक्यूपेंसी और राजस्व रुझान',
+    '14-day occupancy, 6-month revenue, and booking mix.': '14-दिन की ऑक्यूपेंसी, 6-महीने का राजस्व और बुकिंग मिश्रण।',
+    '14-Day Occupancy': '14-दिन की ऑक्यूपेंसी',
+    '6-Month Revenue': '6-महीने का राजस्व',
+    'Booking Mix': 'बुकिंग मिश्रण',
+    'AC Rooms': 'एसी कमरे',
+    'Non-AC Rooms': 'नॉन-एसी कमरे',
+    'Hotel Info & Wi-Fi': 'होटल जानकारी और Wi-Fi',
+    'Quick info for your stay at Hotel Classic, Rajgir.': 'होटल क्लासिक, राजगीर में आपके प्रवास के लिए त्वरित जानकारी।',
+    'Reception Phone': 'रिसेप्शन फ़ोन',
+    'Free Wi-Fi': 'मुफ़्त Wi-Fi',
+    'Available — ask front desk': 'उपलब्ध — रिसेप्शन से पूछें',
+    'Website': 'वेबसाइट',
+    'Address': 'पता',
+    'Map': 'मैप',
+    'Phone number copied!': 'फ़ोन नंबर कॉपी हो गया!',
+    'Copied!': 'कॉपी हो गया!'
   };
 
   // Regex patterns for dynamic phrases
