@@ -4674,3 +4674,48 @@ html[lang="hi"] {
         font-size: 11px;
     }
 }
+
+/* Checkout WhatsApp thank-you action toast & inline button */
+.toast--action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    animation: toastIn 0.22s ease;
+    pointer-events: auto;
+    max-width: 440px;
+}
+
+.toast-action-text {
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.toast-action-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.toast-close-btn {
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 18px;
+    line-height: 1;
+    padding: 2px 4px;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.toast-close-btn:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+}
+
+.activity-actions-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}

@@ -184,6 +184,96 @@ function shareRoomLoginWhatsApp(overrideRoomNum, overridePin, overridePhone) {
     window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+const HOTEL_GOOGLE_REVIEW_URL = 'https://www.google.co.in/maps/place/Hotel+Classic/@25.0259896,85.4156427,17z/data=!3m1!4b1!4m9!3m8!1s0x39f2eff52250a9c1:0x9dd51eedcbeb655!5m2!4m1!1i2!8m2!3d25.0259896!4d85.4182176!16s%2Fg%2F11vl9fy8f7';
+
+function getPrimaryGuestForBooking(booking) {
+    if (!booking) return { name: '', phone: '' };
+    const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+    for (const gid of guestIds) {
+        const g = cachedGuests.find(x => x.id === gid);
+        if (g) {
+            const phone = (g.phone && !isUndecryptableValue(g.phone)) ? String(g.phone).trim() : '';
+            return { name: String(g.name || '').trim(), phone };
+        }
+    }
+    return { name: '', phone: '' };
+}
+
+function sendCheckoutThankYouWhatsApp(bookingId, fallbackRoomNum) {
+    const booking = bookingId ? getBookingById(bookingId) : null;
+    const room = booking ? getRoomById(booking.roomId) : null;
+    const roomNum = fallbackRoomNum || (room ? room.number : '');
+    const guest = getPrimaryGuestForBooking(booking);
+    let digits = (guest.phone || '').replace(/\D+/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+
+    const isHi = (typeof I18n !== 'undefined' && I18n.getLang && I18n.getLang() === 'hi');
+    const namePartHi = guest.name ? (' ' + guest.name + ' जी') : '';
+    const namePartEn = guest.name ? (' ' + guest.name) : '';
+    const roomPartHi = roomNum ? (' (कमरा ' + roomNum + ')') : '';
+    const roomPartEn = roomNum ? (' (Room ' + roomNum + ')') : '';
+
+    const msg = isHi
+        ? ('होटल क्लासिक, राजगीर में ठहरने के लिए धन्यवाद' + namePartHi + '!\n'
+            + 'आशा है आपका प्रवास आरामदायक रहा' + roomPartHi + '।\n'
+            + 'यदि आपको हमारी सेवा पसंद आई, तो कृपया Google पर अपनी समीक्षा दें:\n'
+            + HOTEL_GOOGLE_REVIEW_URL + '\n'
+            + 'आपका फिर से स्वागत करने की प्रतीक्षा रहेगी!')
+        : ('Thank you for staying with us at Hotel Classic, Rajgir' + namePartEn + '!\n'
+            + 'We hope you had a comfortable stay' + roomPartEn + '.\n'
+            + 'If you enjoyed your visit, please take a moment to rate us on Google:\n'
+            + HOTEL_GOOGLE_REVIEW_URL + '\n'
+            + 'We look forward to welcoming you again!');
+
+    const url = (digits.length >= 10 ? ('https://wa.me/' + digits) : 'https://wa.me/')
+        + '?text=' + encodeURIComponent(msg);
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function showCheckoutWhatsAppToast(bookingId, roomNumber) {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const isHi = (typeof I18n !== 'undefined' && I18n.getLang && I18n.getLang() === 'hi');
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-success toast--action';
+
+    const label = document.createElement('span');
+    label.className = 'toast-action-text';
+    label.textContent = isHi
+        ? ('कमरा ' + (roomNumber || '') + ' चेक-आउट हो गया। धन्यवाद संदेश भेजें:')
+        : ('Checked out' + (roomNumber ? ' Room ' + roomNumber : '') + '. Send thank-you?');
+
+    const actions = document.createElement('div');
+    actions.className = 'toast-action-btns';
+
+    const waBtn = document.createElement('button');
+    waBtn.type = 'button';
+    waBtn.className = 'btn btn-whatsapp btn-xs';
+    waBtn.textContent = isHi ? 'WhatsApp भेजें' : 'Send WhatsApp';
+    waBtn.addEventListener('click', () => {
+        sendCheckoutThankYouWhatsApp(bookingId || '', roomNumber || '');
+        if (toast.parentNode) toast.remove();
+    });
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close-btn';
+    closeBtn.setAttribute('aria-label', isHi ? 'बंद करें' : 'Close');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => {
+        if (toast.parentNode) toast.remove();
+    });
+
+    actions.appendChild(waBtn);
+    actions.appendChild(closeBtn);
+    toast.appendChild(label);
+    toast.appendChild(actions);
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        if (toast.parentNode) toast.remove();
+    }, 12000);
+}
 function renderBookingRoomCode(roomNumber, pin) {
     const box = document.getElementById('bookingRoomCodeBox');
     const userEl = document.getElementById('bookingRoomCodeUser');
@@ -828,7 +918,10 @@ function renderTodayActivity() {
         checkoutContainer.innerHTML = checkouts.map(c => `
             <div class="activity-item">
                 <span class="activity-name">Room ${escapeHtml(c.roomNumber)}</span>
-                <span class="activity-room">Checked out</span>
+                <span class="activity-actions-inline">
+                    <span class="activity-room">Checked out</span>
+                    <button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutThankYouWhatsApp('${escapeHtml(c.bookingId || '')}', '${escapeHtml(c.roomNumber || '')}')" title="Send WhatsApp thank-you & Google review link">WhatsApp</button>
+                </span>
             </div>
         `).join('');
     }
@@ -1033,6 +1126,7 @@ function renderBookings() {
                 <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid, status) : '-'}</td>
                 <td>${statusSelect}</td>
                 <td class="col-actions">
+                    ${isCheckedOut ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutThankYouWhatsApp('${b.id}', '${room ? escapeHtml(room.number) : ''}')" title="Send WhatsApp thank-you & Google review link">WhatsApp</button>` : ''}
                     <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
                     <button type="button" class="btn-icon btn-icon--danger" onclick="deleteBooking('${b.id}')" title="Delete booking" aria-label="Delete booking">${UI_ICONS.trash}</button>
                 </td>
@@ -1069,6 +1163,7 @@ async function changeBookingStatus(bookingId, newStatus) {
                     await Security.revokeSessionsForUser('room' + room.number, 'checkout');
                 }
                 logActivity('Checked Out', 'Room ' + (room ? room.number : '') + (booking.reference ? ' · ' + booking.reference : '') + ' · status changed');
+                showCheckoutWhatsAppToast(bookingId, room ? room.number : '');
             }
         } else if (newStatus === 'Checked-In') {
             if (booking) {
@@ -2569,6 +2664,7 @@ async function checkoutRoom() {
         }
         logActivity('Checked Out', 'Room ' + roomNum + (activeBooking && activeBooking.reference ? ' · ' + activeBooking.reference : ''));
         showToast('Room checked out');
+        showCheckoutWhatsAppToast(activeBooking ? activeBooking.id : '', roomNum);
         closeRoomModal();
         renderRoomGrid();
         renderTodayActivity();
@@ -4313,6 +4409,7 @@ async function confirmCheckoutRequest(r) {
     await updateRoomStatusesFromBookings();
     logActivity('Checked Out', 'Room ' + r.roomNumber + (r.bookingId ? ' · guest-requested check-out confirmed' : ''));
     showToast('Room ' + r.roomNumber + ' checked out');
+    showCheckoutWhatsAppToast(r.bookingId || '', r.roomNumber || '');
     renderRoomGrid();
     renderBookings();
     renderDashboard();

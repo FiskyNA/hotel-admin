@@ -511,7 +511,10 @@ const I18n = (function () {
     'Delete old inactive device sessions?': 'क्या पुराने निष्क्रिय डिवाइस सत्र हटाएं?',
     'Room check-out': 'कमरा चेक-आउट',
     'Check-in today': 'आज का चेक-इन',
-    'Check-out today': 'आज का चेक-आउट'
+    'Check-out today': 'आज का चेक-आउट',
+    'Send WhatsApp thank-you & Google review link': 'WhatsApp धन्यवाद और Google समीक्षा लिंक भेजें',
+    'Room checked out': 'कमरा चेक-आउट हो गया',
+    'Send WhatsApp': 'WhatsApp भेजें'
   };
 
   // Regex patterns for dynamic phrases
