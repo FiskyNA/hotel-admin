@@ -480,7 +480,7 @@ let cachedActivityLog = [];
 
 async function getActivityLog() {
     try {
-        const snapshot = await db.collection('activityLog').orderBy('createdAt', 'desc').limit(150).get();
+        const snapshot = await db.collection('activityLog').orderBy('createdAt', 'desc').limit(500).get();
         cachedActivityLog = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
     } catch (e) {
         try {
@@ -488,7 +488,7 @@ async function getActivityLog() {
             cachedActivityLog = snapshot.docs
                 .map(doc => ({ ...doc.data(), id: doc.id }))
                 .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-                .slice(0, 150);
+                .slice(0, 500);
         } catch (err) {
             console.warn('Could not load activity log', err);
             cachedActivityLog = [];
@@ -514,7 +514,7 @@ async function logActivity(action, details, actorOverride) {
         };
         await db.collection('activityLog').doc(entry.id).set(entry);
         cachedActivityLog.unshift(entry);
-        if (cachedActivityLog.length > 150) cachedActivityLog.length = 150;
+        if (cachedActivityLog.length > 500) cachedActivityLog.length = 500;
     } catch (e) {
         console.warn('Activity log write skipped', e);
     }

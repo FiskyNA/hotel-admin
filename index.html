@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261230f">
+    <link rel="stylesheet" href="css/styles.css?v=20261230i">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -136,6 +136,10 @@
                 <button class="nav-item" data-page="bookings">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     <span>Bookings</span>
+                </button>
+                <button class="nav-item" data-page="calendar" id="navCalendar">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="4" x2="9" y2="22"></line><line x1="15" y1="10" x2="15" y2="22"></line></svg>
+                    <span>Calendar</span>
                 </button>
                 <button class="nav-item" data-page="requests" id="navRequests">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -452,6 +456,33 @@
                 </section>
             </div>
 
+            <!-- Calendar / Tape Chart Page -->
+            <div class="page" id="page-calendar">
+                <div class="page-header">
+                    <div>
+                        <h1>Room Calendar</h1>
+                        <p>14-day room timeline. Click a booking to edit, or click an empty cell to add one.</p>
+                    </div>
+                    <div class="page-header-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="shiftCalendarDays(-7)">&larr; Prev</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="resetCalendarToday()">Today</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="shiftCalendarDays(7)">Next &rarr;</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal()">+ New Booking</button>
+                    </div>
+                </div>
+                <section class="card card--flush">
+                    <div class="table-toolbar table-toolbar--split calendar-toolbar">
+                        <span class="toolbar-note" id="calendarRangeLabel"></span>
+                        <div class="room-legend">
+                            <span class="legend-item"><span class="legend-dot occupied"></span>Checked-In</span>
+                            <span class="legend-item"><span class="legend-dot confirmed"></span>Confirmed</span>
+                            <span class="legend-item"><span class="legend-dot checked-out"></span>Checked-Out</span>
+                        </div>
+                    </div>
+                    <div class="calendar-scroll" id="calendarGridWrap"></div>
+                </section>
+            </div>
+
             <!-- Devices Page (admin) -->
             <div class="page" id="page-devices">
                 <div class="page-header">
@@ -498,12 +529,20 @@
                             <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                             <input type="text" id="activitySearch" placeholder="Search by user, room, or action..." oninput="renderActivityLog()">
                         </div>
-                        <select id="activityDateFilter" class="toolbar-select" onchange="renderActivityLog()" aria-label="Filter activity by date">
-                            <option value="all">All dates</option>
-                            <option value="today">Today</option>
-                            <option value="7">Last 7 days</option>
-                            <option value="30">Last 30 days</option>
-                        </select>
+                        <div class="toolbar-select-group">
+                            <select id="activityCategoryFilter" class="toolbar-select" onchange="renderActivityLog()" aria-label="Filter activity by category">
+                                <option value="all">All types</option>
+                                <option value="operations">Bookings &amp; Rooms</option>
+                                <option value="requests">Requests</option>
+                                <option value="security">Logins &amp; Security</option>
+                            </select>
+                            <select id="activityDateFilter" class="toolbar-select" onchange="renderActivityLog()" aria-label="Filter activity by date">
+                                <option value="all">All dates</option>
+                                <option value="today">Today</option>
+                                <option value="7">Last 7 days</option>
+                                <option value="30">Last 30 days</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="table-wrapper">
                         <table class="table">
@@ -744,7 +783,8 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="guestPhone">Phone</label>
-                        <input type="tel" id="guestPhone" required placeholder="Phone number">
+                        <input type="tel" id="guestPhone" required placeholder="Phone number" oninput="checkReturningGuestByPhone()">
+                        <div id="guestPhoneMatch" class="returning-guest-hint" style="display:none;"></div>
                     </div>
                     <div class="form-group">
                         <label for="guestEmail">Email</label>
@@ -882,6 +922,7 @@
                         <span class="room-code-actions">
                             <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateRoomPin()">New code</button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="copyRoomLoginCode()">Copy</button>
+                            <button type="button" class="btn btn-whatsapp btn-sm" onclick="shareRoomLoginWhatsApp()">WhatsApp</button>
                         </span>
                     </div>
                     <input type="hidden" id="bookingRoomPin">
@@ -1244,9 +1285,9 @@
 
     <script src="js/utils.js?v=20261227d"></script>
     <script src="js/firebase-config.js?v=20261227d"></script>
-    <script src="js/credentials.js?v=20261230f"></script>
-    <script src="js/security.js?v=20261230f"></script>
-    <script src="js/data.js?v=20261230f"></script>
-    <script src="js/app.js?v=20261230f"></script>
+    <script src="js/credentials.js?v=20261230i"></script>
+    <script src="js/security.js?v=20261230i"></script>
+    <script src="js/data.js?v=20261230i"></script>
+    <script src="js/app.js?v=20261230i"></script>
 </body>
 </html>

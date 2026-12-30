@@ -459,21 +459,23 @@ const Security = (function() {
       const hours = Number(maxAgeHours) > 0 ? Number(maxAgeHours) : 24;
       const cutoff = Date.now() - hours * 60 * 60 * 1000;
       const snap = await db.collection('deviceSessions').get();
-      const batch = db.batch();
-      let removed = 0;
+      const refs = [];
       snap.forEach(doc => {
         const d = doc.data() || {};
         if (d.active !== false) return;
         const endedAt = new Date(d.loggedOutAt || d.revokedAt || d.loginAt || 0).getTime();
         if (!isNaN(endedAt) && endedAt < cutoff) {
-          batch.delete(doc.ref);
-          removed += 1;
+          refs.push(doc.ref);
         }
       });
-      // Firestore batches are capped at 500 writes; the collection is small,
-      // but commit in chunks just in case.
-      if (removed > 0) await batch.commit();
-      return removed;
+      // Firestore batches are capped at 500 writes; commit in chunks of 400.
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+        const batch = db.batch();
+        refs.slice(i, i + CHUNK_SIZE).forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
+      return refs.length;
     } catch (e) {
       return 0;
     }

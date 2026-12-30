@@ -76,6 +76,7 @@ const PAGE_LABELS = {
     'dashboard': 'Dashboard',
     'guests': 'Guests',
     'bookings': 'Bookings',
+    'calendar': 'Room Calendar',
     'requests': 'Requests',
     'devices': 'Devices',
     'activity': 'Activity Log',
@@ -139,6 +140,42 @@ async function copyRoomLoginCode() {
     } catch (e) {
         showToast('Could not copy — please note the code manually', 'error');
     }
+}
+
+function shareRoomLoginWhatsApp(overrideRoomNum, overridePin, overridePhone) {
+    let roomNum = overrideRoomNum ? String(overrideRoomNum).replace(/^room/i, '') : '';
+    let pin = overridePin ? String(overridePin).trim() : '';
+    if (!roomNum) {
+        const userEl = document.getElementById('bookingRoomCodeUser');
+        roomNum = userEl ? userEl.textContent.trim().replace(/^room/i, '') : '';
+    }
+    if (!pin) {
+        const pinEl = document.getElementById('bookingRoomCodePin');
+        pin = pinEl ? pinEl.textContent.trim() : '';
+    }
+    if (!roomNum || !pin || pin === 'Not set') {
+        showToast('No room code yet — tap New code first', 'error');
+        return;
+    }
+    // Try to find the selected guest's phone number automatically.
+    let phone = overridePhone ? String(overridePhone) : '';
+    if (!phone) {
+        const checked = document.querySelector('#bookingGuestCheckboxes input[type="checkbox"]:checked');
+        if (checked) {
+            const g = getGuestById(checked.value);
+            if (g && g.phone && !isUndecryptableValue(g.phone)) phone = g.phone;
+        }
+    }
+    let digits = phone.replace(/\D+/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    const msg = 'Welcome to Hotel Classic, Rajgir!\n'
+        + 'Your Guest Portal login:\n'
+        + 'Room ID: room' + roomNum + '\n'
+        + '6-digit code: ' + pin + '\n'
+        + 'Link: ' + location.origin;
+    const url = (digits.length >= 10 ? ('https://wa.me/' + digits) : 'https://wa.me/')
+        + '?text=' + encodeURIComponent(msg);
+    window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function renderBookingRoomCode(roomNumber, pin) {
@@ -464,6 +501,7 @@ function setupNavigation() {
             if (page === 'dashboard') renderDashboard();
             if (page === 'guests') renderGuests();
             if (page === 'bookings') renderBookings();
+            if (page === 'calendar') renderCalendar();
             if (page === 'requests') loadRequests();
             if (page === 'devices') loadDevices();
             if (page === 'activity') loadActivityLog();
@@ -532,24 +570,42 @@ async function renderDashboard() {
     renderShiftNotes();
 }
 
-// Lightweight placeholders for dashboard sections that are still fetching.
+// Lightweight skeleton shimmer placeholders for dashboard sections still fetching.
 function renderDashboardLoadingPlaceholders(roomsKnown) {
     const tbody = document.getElementById('recentBookingsBody');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="cell-empty">Loading recent bookings\u2026</td></tr>';
+    if (tbody) {
+        tbody.innerHTML = [1, 2, 3].map(() => `
+            <tr class="skeleton-row">
+                <td><span class="skeleton skeleton-line skeleton-sm"></span></td>
+                <td><span class="skeleton skeleton-line skeleton-md"></span></td>
+                <td><span class="skeleton skeleton-line skeleton-xs"></span></td>
+                <td><span class="skeleton skeleton-line skeleton-sm"></span></td>
+                <td><span class="skeleton skeleton-line skeleton-sm"></span></td>
+                <td><span class="skeleton skeleton-line skeleton-pill"></span></td>
+            </tr>
+        `).join('');
+    }
 
     const inCount = document.getElementById('todayCheckinsCount');
     const outCount = document.getElementById('todayCheckoutsCount');
     if (inCount) inCount.textContent = '\u2013';
     if (outCount) outCount.textContent = '\u2013';
+    const skelList = '<div class="skeleton-list"><span class="skeleton skeleton-line skeleton-lg"></span><span class="skeleton skeleton-line skeleton-md"></span></div>';
     const checkins = document.getElementById('todayCheckins');
-    if (checkins) checkins.innerHTML = '<div class="activity-empty">Loading\u2026</div>';
+    if (checkins) checkins.innerHTML = skelList;
     const checkouts = document.getElementById('todayCheckouts');
-    if (checkouts) checkouts.innerHTML = '<div class="activity-empty">Loading\u2026</div>';
+    if (checkouts) checkouts.innerHTML = skelList;
 
     const grid = document.getElementById('reportsGrid');
     if (grid) {
-        grid.innerHTML = '<div class="reports-loading" role="status">' +
-            (roomsKnown ? 'Loading today\u2019s reports\u2026' : 'Loading dashboard\u2026') + '</div>';
+        const count = roomsKnown ? 4 : 6;
+        grid.innerHTML = Array.from({ length: count }).map(() => `
+            <div class="report-tile report-tile--skeleton" aria-hidden="true">
+                <span class="skeleton skeleton-line skeleton-sm"></span>
+                <span class="skeleton skeleton-line skeleton-val"></span>
+                <span class="skeleton skeleton-line skeleton-md"></span>
+            </div>
+        `).join('');
     }
 }
 
@@ -741,7 +797,7 @@ function renderTodayActivity() {
 
     const checkinContainer = document.getElementById('todayCheckins');
     if (checkins.length === 0) {
-        checkinContainer.innerHTML = '<div class="activity-empty">No check-ins scheduled today</div>';
+        checkinContainer.innerHTML = '<div class="activity-empty activity-empty--action"><span>No check-ins scheduled today</span><button type="button" class="btn btn-secondary btn-sm" onclick="openBookingModal()">+ New Booking</button></div>';
     } else {
         checkinContainer.innerHTML = checkins.map(b => {
             const guestIds = b.guestIds || (b.guestId ? [b.guestId] : []);
@@ -784,7 +840,7 @@ function renderRecentBookings() {
 
     const tbody = document.getElementById('recentBookingsBody');
     if (recent.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="cell-empty">No bookings yet</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="cell-empty"><div class="empty-action"><span>No bookings yet</span><button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal()">+ New Booking</button></div></td></tr>';
         return;
     }
 
@@ -1015,6 +1071,8 @@ function openGuestModal(id) {
     setUploadPreview('backPreview', 'backPlaceholder', '', false);
     setUploadPreview('signaturePreview', 'signaturePlaceholder', '', false);
     if (notice) { notice.style.display = 'none'; notice.textContent = ''; }
+    const phoneMatch = document.getElementById('guestPhoneMatch');
+    if (phoneMatch) { phoneMatch.style.display = 'none'; phoneMatch.innerHTML = ''; }
 
     if (id) {
         const guest = getGuestById(id);
@@ -1249,11 +1307,17 @@ async function saveBooking(event) {
         await saveBookingData(booking);
         const bookedRoom = getRoomById(roomId);
         const roomLabel = bookedRoom ? ('Room ' + bookedRoom.number) : '';
+        const pinChanged = isEdit && existingPin && booking.roomPin !== existingPin;
+        if (pinChanged && bookedRoom && bookedRoom.number) {
+            // Kick out anyone still logged in with the old room code.
+            await Security.revokeSessionsForUser('room' + bookedRoom.number, 'pin_reset');
+            logActivity('PIN Reset', (booking.reference || id) + ' · ' + roomLabel + ' · old guest sessions revoked');
+        }
         logActivity(isEdit ? 'Edited Booking' : 'Added Booking', (booking.reference || id) + (roomLabel ? (' · ' + roomLabel) : ''));
         await updateRoomStatusesFromBookings();
         await syncGuestActiveRoomEmails(oldGuestIds.concat(guestIds));
         clearDraft('booking');
-        if (bookedRoom && (!isEdit || !existingPin)) {
+        if (bookedRoom && (!isEdit || !existingPin || pinChanged)) {
             // Show the guest portal code long enough for staff to note it / tell the guest.
             showToast((isEdit ? 'Booking updated' : 'Booking added') + ' · Guest login: room' + bookedRoom.number + ' / code ' + booking.roomPin, 'success', 8000);
         } else {
@@ -1778,6 +1842,7 @@ function openRoomModal(roomId) {
         if (booking) {
             const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
             const guests = guestIds.map(gid => cachedGuests.find(g => g.id === gid)).filter(Boolean);
+            const primaryGuestPhone = (guests[0] && guests[0].phone && !isUndecryptableValue(guests[0].phone)) ? guests[0].phone : '';
             document.getElementById('roomBookingInfo').innerHTML = `
                 <div class="room-booking-detail">
                     <div class="room-booking-row">
@@ -1800,7 +1865,10 @@ function openRoomModal(roomId) {
                     </div>
                     <div class="room-booking-row">
                         <span class="room-booking-label">Guest portal</span>
-                        <span>Login <strong class="mono">room${escapeHtml(room.number)}</strong> &middot; Code <strong class="mono">${booking.roomPin ? escapeHtml(booking.roomPin) : 'Not set (Edit booking → New code)'}</strong></span>
+                        <span class="room-portal-inline">
+                            <span>Login <strong class="mono">room${escapeHtml(room.number)}</strong> &middot; Code <strong class="mono room-code-pin-sm">${booking.roomPin ? escapeHtml(booking.roomPin) : 'Not set'}</strong></span>
+                            ${booking.roomPin ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="shareRoomLoginWhatsApp('${escapeHtml(room.number)}', '${escapeHtml(booking.roomPin)}', '${escapeHtml(primaryGuestPhone)}')">WhatsApp</button>` : ''}
+                        </span>
                     </div>
                 </div>
             `;
@@ -2175,11 +2243,12 @@ function renderDevices() {
         const date = when ? new Date(when).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '-';
         const isOwn = d.sessionId === (authSession && authSession.sessionId);
         const isGuest = /^room\d+$/i.test(String(d.username || ''));
+        const isRevoked = !active && (d.revokedAt || d.revokedReason === 'checkout' || d.revokedReason === 'pin_reset' || d.revokedReason === 'room_swap');
         let badge;
         if (active) badge = '<span class="device-badge active">Active</span>';
-        else if (d.revokedAt || d.reason === 'checkout') badge = '<span class="device-badge inactive">Revoked</span>';
+        else if (isRevoked) badge = '<span class="device-badge inactive">Revoked</span>';
         else badge = '<span class="device-badge inactive">Signed out</span>';
-        const endNote = active ? ('Signed in ' + date) : ((d.revokedAt ? 'Revoked ' : 'Signed out ') + date);
+        const endNote = active ? ('Signed in ' + date) : ((isRevoked ? 'Revoked ' : 'Signed out ') + date);
         return `
             <div class="device-item${isOwn ? ' device-item--own' : ''}">
                 <div class="device-info">
@@ -3815,7 +3884,8 @@ async function submitStayAction(event) {
             await syncGuestActiveRoomEmails(gids);
             closeStayActionModal();
             closeRoomModal();
-            showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + newRoom.number);
+            const pinNote = booking.roomPin ? (' · Login: room' + newRoom.number + ' / code ' + booking.roomPin) : (' · Login: room' + newRoom.number);
+            showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + newRoom.number + pinNote, 'success', 8000);
         }
         renderDashboard();
         renderBookings();
@@ -4037,7 +4107,8 @@ async function approveStayRequest(requestId) {
             const gids = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
             await syncGuestActiveRoomEmails(gids);
             await updateRequestStatus(r.id, 'confirmed', 'Approved — moved to Room ' + targetRoom.number);
-            showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + targetRoom.number);
+            const pinNote = booking.roomPin ? (' · Login: room' + targetRoom.number + ' / code ' + booking.roomPin) : (' · Login: room' + targetRoom.number);
+            showToast('Guest moved from Room ' + oldRoomNumber + ' to Room ' + targetRoom.number + pinNote, 'success', 8000);
         } else if (r.type === 'update_details') {
             const field = r.requestedField || 'other';
             const allowedFields = new Set(['name', 'phone', 'email', 'serialNo', 'notes']);
@@ -4100,11 +4171,25 @@ function getActivityDateCutoff() {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
 }
 
+function getActivityCategory(action) {
+    const a = String(action || '').toLowerCase();
+    if (a.includes('signed in') || a.includes('signed out') || a.includes('login failed')
+        || a.includes('device') || a.includes('key') || a.includes('pin reset')) {
+        return 'security';
+    }
+    if (a.includes('request') || a.includes('complaint')) {
+        return 'requests';
+    }
+    return 'operations';
+}
+
 function renderActivityLog() {
     const tbody = document.getElementById('activityLogBody');
     if (!tbody) return;
     const searchEl = document.getElementById('activitySearch');
     const q = ((searchEl && searchEl.value) || '').trim().toLowerCase();
+    const catEl = document.getElementById('activityCategoryFilter');
+    const cat = catEl ? catEl.value : 'all';
     const cutoff = getActivityDateCutoff();
     const all = cachedActivityLog || [];
     const list = all.filter(entry => {
@@ -4112,13 +4197,14 @@ function renderActivityLog() {
             const ts = entry.createdAt ? new Date(entry.createdAt).getTime() : 0;
             if (!ts || ts < cutoff) return false;
         }
+        if (cat !== 'all' && getActivityCategory(entry.action) !== cat) return false;
         if (!q) return true;
         return String(entry.actor || '').toLowerCase().includes(q)
             || String(entry.action || '').toLowerCase().includes(q)
             || String(entry.details || '').toLowerCase().includes(q);
     });
     if (list.length === 0) {
-        const filtered = q || cutoff !== null;
+        const filtered = q || cutoff !== null || cat !== 'all';
         tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">' +
             (filtered ? 'No activity matches these filters' : 'No activity recorded yet') +
             '</td></tr>';
@@ -4139,4 +4225,187 @@ function renderActivityLog() {
             </tr>
         `;
     }).join('');
+}
+
+/* ============================================================================
+   Returning Guest Lookup (by phone number inside Add Guest modal)
+   ============================================================================ */
+
+function checkReturningGuestByPhone() {
+    const hint = document.getElementById('guestPhoneMatch');
+    const phoneInput = document.getElementById('guestPhone');
+    const idInput = document.getElementById('guestId');
+    if (!hint || !phoneInput) return;
+    // Only suggest matches when adding a new guest.
+    if (idInput && idInput.value) {
+        hint.style.display = 'none';
+        hint.innerHTML = '';
+        return;
+    }
+    const rawDigits = String(phoneInput.value || '').replace(/\D+/g, '');
+    if (rawDigits.length < 7) {
+        hint.style.display = 'none';
+        hint.innerHTML = '';
+        return;
+    }
+    const tail = rawDigits.slice(-10);
+    const match = (cachedGuests || []).find(g => {
+        if (!g.phone || isUndecryptableValue(g.phone)) return false;
+        const gDigits = String(g.phone).replace(/\D+/g, '');
+        return gDigits.length >= 7 && (gDigits === rawDigits || gDigits.slice(-10) === tail);
+    });
+    if (!match) {
+        hint.style.display = 'none';
+        hint.innerHTML = '';
+        return;
+    }
+    const stays = (cachedBookings || []).filter(b => {
+        if (b.status === 'Cancelled') return false;
+        const ids = b.guestIds || (b.guestId ? [b.guestId] : []);
+        return ids.includes(match.id);
+    }).length;
+    hint.innerHTML = `
+        <span>Returning guest found: <strong>${escapeHtml(match.name || 'Guest')}</strong> (${stays} ${stays === 1 ? 'stay' : 'stays'})</span>
+        <button type="button" class="btn btn-secondary btn-xs" onclick="openGuestModal('${escapeHtml(match.id)}')">Open Profile</button>
+    `;
+    hint.style.display = 'flex';
+}
+
+/* ============================================================================
+   Visual Room Calendar / Tape Chart (14-day view)
+   ============================================================================ */
+
+let calendarStartOffset = 0; // days offset from today
+
+function shiftCalendarDays(delta) {
+    calendarStartOffset += Number(delta) || 0;
+    renderCalendar();
+}
+
+function resetCalendarToday() {
+    calendarStartOffset = 0;
+    renderCalendar();
+}
+
+function toIsoDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+}
+
+async function openBookingForRoomAndDate(roomId, dateStr) {
+    await openBookingModal();
+    const roomSel = document.getElementById('bookingRoom');
+    if (roomSel) {
+        // Rooms that are occupied today are not in the default "available" list,
+        // so add the clicked room if it is missing before selecting it.
+        const room = getRoomById(roomId);
+        if (room && !Array.from(roomSel.options).some(o => o.value === roomId)) {
+            const opt = document.createElement('option');
+            opt.value = room.id;
+            opt.textContent = room.number + ' - ' + room.type + ' ' + room.bedType;
+            roomSel.appendChild(opt);
+        }
+        roomSel.value = roomId;
+        updateBookingPrice();
+    }
+    const checkInInput = document.getElementById('bookingCheckIn');
+    const checkOutInput = document.getElementById('bookingCheckOut');
+    if (checkInInput) checkInInput.value = dateStr;
+    if (checkOutInput) {
+        const next = new Date(dateStr + 'T00:00:00');
+        next.setDate(next.getDate() + 1);
+        checkOutInput.value = toIsoDate(next);
+    }
+    calculateTotal();
+}
+
+function renderCalendar() {
+    const wrap = document.getElementById('calendarGridWrap');
+    const rangeLabel = document.getElementById('calendarRangeLabel');
+    if (!wrap) return;
+
+    const DAYS = 14;
+    const todayStr = getToday();
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() + calendarStartOffset);
+
+    const dates = [];
+    for (let i = 0; i < DAYS; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        dates.push({
+            iso: toIsoDate(d),
+            weekday: d.toLocaleDateString('en-IN', { weekday: 'short' }),
+            dayNum: d.getDate(),
+            monthShort: d.toLocaleDateString('en-IN', { month: 'short' })
+        });
+    }
+
+    if (rangeLabel) {
+        const first = dates[0];
+        const last = dates[dates.length - 1];
+        rangeLabel.textContent = first.dayNum + ' ' + first.monthShort + ' – ' + last.dayNum + ' ' + last.monthShort;
+    }
+
+    const rooms = [...(cachedRooms || [])].sort((a, b) =>
+        String(a.number || '').localeCompare(String(b.number || ''), undefined, { numeric: true })
+    );
+    if (rooms.length === 0) {
+        wrap.innerHTML = '<div class="empty-state">No rooms configured.</div>';
+        return;
+    }
+
+    const activeBookings = (cachedBookings || []).filter(b => b.status !== 'Cancelled' && b.roomId && b.checkIn && b.checkOut);
+    const headerCells = dates.map(d => {
+        const isToday = d.iso === todayStr;
+        return `<th class="cal-day-head${isToday ? ' cal-today' : ''}">
+            <span class="cal-wd">${escapeHtml(d.weekday)}</span>
+            <span class="cal-dn">${d.dayNum}</span>
+        </th>`;
+    }).join('');
+
+    const rows = rooms.map(room => {
+        const roomBookings = activeBookings.filter(b => b.roomId === room.id);
+        let cells = '';
+        for (let i = 0; i < dates.length; i++) {
+            const d = dates[i];
+            const isToday = d.iso === todayStr;
+            const b = roomBookings.find(bk => d.iso >= bk.checkIn && d.iso < bk.checkOut);
+            if (!b) {
+                cells += `<td class="cal-cell${isToday ? ' cal-today' : ''}" onclick="openBookingForRoomAndDate('${escapeHtml(room.id)}','${d.iso}')" title="Room ${escapeHtml(room.number)} · ${d.iso} — click to book"></td>`;
+                continue;
+            }
+            // Span across consecutive days this booking occupies inside the window.
+            let span = 1;
+            while (i + span < dates.length && dates[i + span].iso >= b.checkIn && dates[i + span].iso < b.checkOut) {
+                span += 1;
+            }
+            const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+            const primaryGuest = gids.length ? cachedGuests.find(g => g.id === gids[0]) : null;
+            const label = primaryGuest ? primaryGuest.name : (b.reference || 'Booked');
+            const st = String(b.status || 'Confirmed').toLowerCase();
+            const cls = st === 'checked-out' ? 'cal-bar--out' : (st === 'checked-in' ? 'cal-bar--in' : 'cal-bar--conf');
+            cells += `<td class="cal-cell cal-cell--booked" colspan="${span}">
+                <button type="button" class="cal-bar ${cls}" onclick="openBookingModal('${escapeHtml(b.id)}')" title="${escapeHtml(label)} · ${escapeHtml(b.checkIn)} → ${escapeHtml(b.checkOut)} (${escapeHtml(b.status || 'Confirmed')})">
+                    <span class="cal-bar-label">${escapeHtml(label)}</span>
+                </button>
+            </td>`;
+            i += span - 1;
+        }
+        return `<tr>
+            <th class="cal-room-col">
+                <span class="cal-room-num">${escapeHtml(room.number)}</span>
+                <span class="cal-room-type">${escapeHtml(room.type || '')}</span>
+            </th>
+            ${cells}
+        </tr>`;
+    }).join('');
+
+    wrap.innerHTML = `<table class="cal-table">
+        <thead><tr><th class="cal-room-col cal-corner">Room</th>${headerCells}</tr></thead>
+        <tbody>${rows}</tbody>
+    </table>`;
 }
