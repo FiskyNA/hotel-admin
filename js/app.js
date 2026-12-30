@@ -1327,8 +1327,9 @@ async function saveBooking(event) {
     const adults = Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1);
     const children = Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0);
     const totalGuests = adults + children;
+    const targetCardCount = Math.min(totalGuests, MAX_GUEST_CARDS);
 
-    if (bookingGuestDrafts.length !== totalGuests) {
+    if (bookingGuestDrafts.length !== targetCardCount) {
         onGuestCountChange();
     }
     // Validate each guest card.
@@ -1710,6 +1711,7 @@ function printGuestId() {
    ============================================================================ */
 
 const GUEST_ID_TYPES = ['Aadhaar', 'Driving Licence', 'Passport', 'Voter ID', 'Other'];
+const MAX_GUEST_CARDS = 50;
 
 function addDaysToIso(iso, days) {
     const d = new Date(iso + 'T00:00:00');
@@ -1815,7 +1817,7 @@ function onGuestCountChange() {
     syncGuestCardsFromDom();
     const adults = Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1);
     const children = Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0);
-    const total = adults + children;
+    const total = Math.min(adults + children, MAX_GUEST_CARDS);
     while (bookingGuestDrafts.length < total) bookingGuestDrafts.push(makeEmptyGuestDraft());
     if (bookingGuestDrafts.length > total) bookingGuestDrafts.length = total;
     renderGuestCards();
@@ -1825,11 +1827,14 @@ function guestCardPhotoTile(g, index, field, label) {
     const safe = safeImg(g[field]);
     const locked = Boolean(g[field + 'Locked']) && !g[field];
     const inputId = 'gc-' + index + '-' + field;
-    const note = locked ? 'Encrypted — upload to replace' : (safe ? 'Uploaded' : 'Not uploaded');
+    const note = locked ? 'Encrypted — upload to replace' : (safe ? 'Uploaded — tap to change' : 'Tap to upload');
+    const iconSvg = field === 'signature'
+        ? '<svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
+        : '<svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>';
     return `<div class="guest-photo-tile">
         <input type="file" id="${inputId}" accept="image/*" style="display:none" onchange="handleGuestCardUpload(${index}, '${field}', event)">
         <button type="button" class="guest-photo-btn" onclick="document.getElementById('${inputId}').click()">
-            ${safe ? `<img src="${escapeHtml(safe)}" alt="${escapeHtml(label)} preview">` : ''}
+            ${safe ? `<img src="${escapeHtml(safe)}" alt="${escapeHtml(label)} preview">` : iconSvg}
             <span>${escapeHtml(label)}</span>
         </button>
         <div class="guest-photo-note" id="gcnote-${index}-${field}">${note}</div>
@@ -1886,14 +1891,14 @@ function guestCardHtml(g, index) {
             <label>Notes (optional)</label>
             <input type="text" data-gfield="notes" value="${escapeHtml(g.notes || '')}" placeholder="Any note about this guest">
         </div>
-        <details class="guest-card-photos">
-            <summary>ID photos &amp; signature <span class="label-note">(optional)</span></summary>
+        <div class="guest-card-photos">
+            <div class="guest-card-photos-label">Aadhaar / ID photos &amp; signature <span class="label-note">(optional)</span></div>
             <div class="guest-photo-grid">
                 ${guestCardPhotoTile(g, index, 'aadharFront', 'ID front')}
                 ${guestCardPhotoTile(g, index, 'aadharBack', 'ID back')}
                 ${guestCardPhotoTile(g, index, 'signature', 'Signature')}
             </div>
-        </details>
+        </div>
     </div>`;
 }
 
@@ -1901,7 +1906,13 @@ function renderGuestCards() {
     const container = document.getElementById('bookingGuestCards');
     if (!container) return;
     if (!bookingGuestDrafts.length) bookingGuestDrafts = [makeEmptyGuestDraft()];
-    container.innerHTML = bookingGuestDrafts.map((g, i) => guestCardHtml(g, i)).join('');
+    const adults = Math.max(1, parseInt((document.getElementById('bookingAdults') || {}).value, 10) || 1);
+    const children = Math.max(0, parseInt((document.getElementById('bookingChildren') || {}).value, 10) || 0);
+    const total = adults + children;
+    const capNote = total > MAX_GUEST_CARDS
+        ? `<div class="inline-notice guest-cards-cap-note">Total saved count: ${total} guests (${adults} adult${adults === 1 ? '' : 's'}${children ? ', ' + children + ' child' + (children === 1 ? '' : 'ren') : ''}). Showing the first ${MAX_GUEST_CARDS} individual guest forms so the page stays fast.</div>`
+        : '';
+    container.innerHTML = bookingGuestDrafts.map((g, i) => guestCardHtml(g, i)).join('') + capNote;
 }
 
 function focusGuestCardField(index, field) {
@@ -1981,7 +1992,7 @@ function getExtraBedCount() {
     if (!sel || sel.value !== 'yes') return 0;
     const countEl = document.getElementById('bookingExtraBedCount');
     const count = parseInt(countEl ? countEl.value : '1', 10) || 1;
-    return Math.max(1, Math.min(4, count));
+    return Math.max(1, count);
 }
 
 function getExtraBedRate() {
@@ -2269,11 +2280,11 @@ async function openBookingModal(id) {
             let adults = (booking.adults !== undefined && booking.adults !== null) ? Math.max(1, Number(booking.adults) || 1) : Math.max(1, guestIds.length);
             const children = Math.max(0, Number(booking.children) || 0);
             if (guestIds.length > adults + children) adults = Math.max(1, guestIds.length - children);
-            document.getElementById('bookingAdults').value = String(Math.max(1, Math.min(8, adults)));
-            document.getElementById('bookingChildren').value = String(Math.max(0, Math.min(6, children)));
-            const selAdults = parseInt(document.getElementById('bookingAdults').value, 10) || 1;
-            const selChildren = parseInt(document.getElementById('bookingChildren').value, 10) || 0;
-            const cardCount = selAdults + selChildren;
+            document.getElementById('bookingAdults').value = String(Math.max(1, adults));
+            document.getElementById('bookingChildren').value = String(Math.max(0, children));
+            const selAdults = Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1);
+            const selChildren = Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0);
+            const cardCount = Math.min(selAdults + selChildren, MAX_GUEST_CARDS);
             bookingGuestDrafts = [];
             for (let i = 0; i < cardCount; i++) {
                 const g = guestIds[i] ? getGuestById(guestIds[i]) : null;
@@ -2288,7 +2299,7 @@ async function openBookingModal(id) {
             document.getElementById('bookingPrice').value = booking.pricePerNight || '';
             const extraBeds = Math.max(0, Number(booking.extraBeds) || 0);
             document.getElementById('bookingExtraBed').value = extraBeds > 0 ? 'yes' : 'no';
-            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, Math.min(4, extraBeds || 1)));
+            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, extraBeds || 1));
             document.getElementById('bookingExtraBedRate').value = (Number(booking.extraBedRate) > 0) ? booking.extraBedRate : '';
             document.getElementById('bookingAdvance').value = booking.advancePaid || '';
             document.getElementById('bookingNotes').value = booking.notes || '';
@@ -2318,9 +2329,13 @@ async function openBookingModal(id) {
         if (draft) {
             setBookingSource(draft.source || 'counter');
             document.getElementById('bookingStatusSelect').value = draft.status || (draft.source === 'online' ? 'Confirmed' : 'Checked-In');
-            document.getElementById('bookingAdults').value = String(Math.max(1, Math.min(8, parseInt(draft.adults, 10) || 1)));
-            document.getElementById('bookingChildren').value = String(Math.max(0, Math.min(6, parseInt(draft.children, 10) || 0)));
-            const total = (parseInt(document.getElementById('bookingAdults').value, 10) || 1) + (parseInt(document.getElementById('bookingChildren').value, 10) || 0);
+            document.getElementById('bookingAdults').value = String(Math.max(1, parseInt(draft.adults, 10) || 1));
+            document.getElementById('bookingChildren').value = String(Math.max(0, parseInt(draft.children, 10) || 0));
+            const total = Math.min(
+                Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1) +
+                Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0),
+                MAX_GUEST_CARDS
+            );
             if (Array.isArray(draft.guests) && draft.guests.length) {
                 bookingGuestDrafts = draft.guests.slice(0, total).map(gd => {
                     const sg = gd && gd.guestId ? getGuestById(gd.guestId) : null;
@@ -2343,7 +2358,7 @@ async function openBookingModal(id) {
             document.getElementById('bookingCheckOutTime').value = draft.checkOutTime || '11:00';
             document.getElementById('bookingPrice').value = draft.pricePerNight || '';
             document.getElementById('bookingExtraBed').value = draft.extraBed === 'yes' ? 'yes' : 'no';
-            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, Math.min(4, parseInt(draft.extraBedCount, 10) || 1)));
+            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, parseInt(draft.extraBedCount, 10) || 1));
             document.getElementById('bookingExtraBedRate').value = draft.extraBedRate || '';
             document.getElementById('bookingAdvance').value = draft.advancePaid || '';
             document.getElementById('bookingNotes').value = draft.notes || '';
