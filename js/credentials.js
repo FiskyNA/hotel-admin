@@ -1,7 +1,11 @@
 // ============================================================================
 // Hotel Admin - Credentials
-// Room IDs are named room{number} (e.g. room301). Each room has a unique password.
-// Admin account has direct control over check-in and all features.
+// Staff accounts (admin / creator) use a fixed password.
+// Room accounts (room101 ... room303) have NO fixed password: each guest signs
+// in with the 6-digit code generated for the booking that is active right now
+// (stored on the booking as roomPin and shown to staff in the booking / room
+// details). When the stay ends the code stops working, so a previous guest can
+// never open the next guest's portal.
 // ============================================================================
 
 const HOTEL_CREDENTIALS = {
@@ -17,29 +21,29 @@ const HOTEL_CREDENTIALS = {
     role: 'admin',
     displayName: 'Creator'
   },
-  // Room accounts - id is room{number}, password follows class{number}
-  room101: { password: 'class101', role: 'guest', displayName: 'Room 101' },
-  room102: { password: 'class102', role: 'guest', displayName: 'Room 102' },
-  room103: { password: 'class103', role: 'guest', displayName: 'Room 103' },
-  room104: { password: 'class104', role: 'guest', displayName: 'Room 104' },
-  room105: { password: 'class105', role: 'guest', displayName: 'Room 105' },
-  room106: { password: 'class106', role: 'guest', displayName: 'Room 106' },
-  room107: { password: 'class107', role: 'guest', displayName: 'Room 107' },
-  room108: { password: 'class108', role: 'guest', displayName: 'Room 108' },
-  room201: { password: 'class201', role: 'guest', displayName: 'Room 201' },
-  room202: { password: 'class202', role: 'guest', displayName: 'Room 202' },
-  room203: { password: 'class203', role: 'guest', displayName: 'Room 203' },
-  room204: { password: 'class204', role: 'guest', displayName: 'Room 204' },
-  room205: { password: 'class205', role: 'guest', displayName: 'Room 205' },
-  room206: { password: 'class206', role: 'guest', displayName: 'Room 206' },
-  room301: { password: 'class301', role: 'guest', displayName: 'Room 301' },
-  room302: { password: 'class302', role: 'guest', displayName: 'Room 302' },
-  room303: { password: 'class303', role: 'guest', displayName: 'Room 303' }
+  // Room accounts - login username only; password comes from the active booking's roomPin
+  room101: { role: 'guest', displayName: 'Room 101' },
+  room102: { role: 'guest', displayName: 'Room 102' },
+  room103: { role: 'guest', displayName: 'Room 103' },
+  room104: { role: 'guest', displayName: 'Room 104' },
+  room105: { role: 'guest', displayName: 'Room 105' },
+  room106: { role: 'guest', displayName: 'Room 106' },
+  room107: { role: 'guest', displayName: 'Room 107' },
+  room108: { role: 'guest', displayName: 'Room 108' },
+  room201: { role: 'guest', displayName: 'Room 201' },
+  room202: { role: 'guest', displayName: 'Room 202' },
+  room203: { role: 'guest', displayName: 'Room 203' },
+  room204: { role: 'guest', displayName: 'Room 204' },
+  room205: { role: 'guest', displayName: 'Room 205' },
+  room206: { role: 'guest', displayName: 'Room 206' },
+  room301: { role: 'guest', displayName: 'Room 301' },
+  room302: { role: 'guest', displayName: 'Room 302' },
+  room303: { role: 'guest', displayName: 'Room 303' }
 };
 
 /**
  * Look up credential for a username.
- * @returns {object|null} { password, role, displayName } or null
+ * @returns {object|null} { password?, role, displayName } or null
  */
 function getCredential(username) {
   if (!username || typeof username !== 'string') return null;

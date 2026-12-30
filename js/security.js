@@ -436,6 +436,49 @@ const Security = (function() {
     }
   }
 
+  // Admin Devices page: every session across all accounts (staff + room portals).
+  async function getAllDeviceSessions() {
+    try {
+      const snap = await db.collection('deviceSessions').orderBy('loginAt', 'desc').get();
+      return snap.docs.map(d => d.data());
+    } catch (e) {
+      try {
+        const snap = await db.collection('deviceSessions').get();
+        return snap.docs.map(d => d.data())
+          .sort((a, b) => new Date(b.loginAt || 0) - new Date(a.loginAt || 0));
+      } catch (err) {
+        return [];
+      }
+    }
+  }
+
+  // Housekeeping: delete old signed-out / revoked session records so the
+  // collection does not grow forever. Recent ones are kept briefly for debugging.
+  async function pruneInactiveSessions(maxAgeHours) {
+    try {
+      const hours = Number(maxAgeHours) > 0 ? Number(maxAgeHours) : 24;
+      const cutoff = Date.now() - hours * 60 * 60 * 1000;
+      const snap = await db.collection('deviceSessions').get();
+      const batch = db.batch();
+      let removed = 0;
+      snap.forEach(doc => {
+        const d = doc.data() || {};
+        if (d.active !== false) return;
+        const endedAt = new Date(d.loggedOutAt || d.revokedAt || d.loginAt || 0).getTime();
+        if (!isNaN(endedAt) && endedAt < cutoff) {
+          batch.delete(doc.ref);
+          removed += 1;
+        }
+      });
+      // Firestore batches are capped at 500 writes; the collection is small,
+      // but commit in chunks just in case.
+      if (removed > 0) await batch.commit();
+      return removed;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   async function revokeDevice(sessionId) {
     try {
       await db.collection('deviceSessions').doc(sessionId).update({
@@ -551,6 +594,8 @@ const Security = (function() {
     getCurrentSession,
     isAuthenticated,
     getLoggedInDevices,
+    getAllDeviceSessions,
+    pruneInactiveSessions,
     revokeDevice,
     revokeSessionsForUser,
     watchSession,

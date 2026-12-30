@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261227e">
+    <link rel="stylesheet" href="css/styles.css?v=20261230f">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -35,7 +35,7 @@
                 </div>
                 <div class="login-aside-body">
                     <h2 class="login-aside-heading">Hotel Classic, Rajgir — front desk &amp; guest register.</h2>
-                    <p class="login-aside-copy">Dharamshala Road, near Bus Stand, Nalanda 803116. Sign in with your staff account to manage rooms and arrivals, or use your assigned room ID during your stay.</p>
+                    <p class="login-aside-copy">Dharamshala Road, near Bus Stand, Nalanda 803116. Sign in with your staff account to manage rooms and arrivals, or use your room ID and the 6-digit code given at check-in.</p>
                 </div>
                 <div class="login-aside-specs">
                     <div class="login-spec">
@@ -71,7 +71,7 @@
 
                     <div class="login-header">
                         <h1>Sign in</h1>
-                        <p>Enter your staff account or assigned room credentials.</p>
+                        <p>Staff: use your admin account. Guests: use your room ID (e.g. room101) and the 6-digit code from the front desk.</p>
                     </div>
 
                     <div id="loginInfo" class="login-info" style="display:none;"></div>
@@ -82,9 +82,9 @@
                             <input type="text" id="loginUsername" placeholder="e.g. room301 or admin" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
                         </div>
                         <div class="form-group">
-                            <label for="loginPassword">Password</label>
+                            <label for="loginPassword">Password or room code</label>
                             <div class="password-field">
-                                <input type="password" id="loginPassword" placeholder="Enter your password" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+                                <input type="password" id="loginPassword" placeholder="Staff password, or 6-digit room code" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
                                 <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password" onclick="togglePasswordVisibility()">
                                     <svg id="eyeOpenIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                                     <svg id="eyeOffIcon" style="display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>
@@ -95,7 +95,7 @@
                         <button type="submit" class="btn btn-primary login-btn" id="loginBtn">Sign In</button>
                     </form>
 
-                    <p class="login-footnote">Sessions are device-bound and revoked automatically on check-out.</p>
+                    <p class="login-footnote">Room codes change with every booking and stop working automatically at check-out. Sessions are device-bound.</p>
                 </div>
             </section>
         </div>
@@ -457,14 +457,26 @@
                 <div class="page-header">
                     <div>
                         <h1>Devices</h1>
-                        <p>Active sessions across accounts. Revoke any device to end its session immediately.</p>
+                        <p>Every signed-in device across all accounts. Revoke any session to sign it out immediately; old signed-out sessions can be cleared.</p>
                     </div>
-                    <button class="btn btn-secondary" onclick="loadDevices()">
-                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                        <span>Refresh</span>
-                    </button>
+                    <div class="page-header-actions">
+                        <button class="btn btn-secondary" onclick="pruneInactiveDevices()" title="Delete signed-out / revoked session records older than 24 hours">
+                            Clear inactive
+                        </button>
+                        <button class="btn btn-secondary" onclick="loadDevices()">
+                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                    </div>
                 </div>
                 <section class="card card--flush">
+                    <div class="table-toolbar table-toolbar--split">
+                        <div class="chip-row" id="deviceFilterChips">
+                            <button type="button" class="chip active" data-filter="active" onclick="setDeviceFilter('active', this)">Active</button>
+                            <button type="button" class="chip" data-filter="all" onclick="setDeviceFilter('all', this)">All</button>
+                        </div>
+                        <span class="toolbar-note" id="devicesSummary"></span>
+                    </div>
                     <div id="devicesContainer" class="record-list"></div>
                 </section>
             </div>
@@ -481,14 +493,20 @@
                     </div>
                 </div>
                 <section class="card card--flush">
-                    <div class="card-toolbar">
+                    <div class="table-toolbar table-toolbar--split">
                         <div class="search-field">
-                            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                             <input type="text" id="activitySearch" placeholder="Search by user, room, or action..." oninput="renderActivityLog()">
                         </div>
+                        <select id="activityDateFilter" class="toolbar-select" onchange="renderActivityLog()" aria-label="Filter activity by date">
+                            <option value="all">All dates</option>
+                            <option value="today">Today</option>
+                            <option value="7">Last 7 days</option>
+                            <option value="30">Last 30 days</option>
+                        </select>
                     </div>
-                    <div class="table-wrap">
-                        <table class="data-table">
+                    <div class="table-wrapper">
+                        <table class="table">
                             <thead>
                                 <tr>
                                     <th>Time</th>
@@ -850,8 +868,23 @@
                     </div>
                     <div class="form-group">
                         <label for="bookingPrice">Price / Night (&#8377;)</label>
-                        <input type="number" id="bookingPrice" min="0" placeholder="Enter price" oninput="calculateTotal()">
+                        <input type="number" id="bookingPrice" min="0" placeholder="Enter tonight's rate" oninput="calculateTotal()">
                     </div>
+                </div>
+                <div class="room-code-box" id="bookingRoomCodeBox" style="display:none;">
+                    <div class="room-code-head">
+                        <span class="room-code-title">Guest portal login</span>
+                        <span class="room-code-hint">Give this code to the guest at check-in. It only works during this stay.</span>
+                    </div>
+                    <div class="room-code-row">
+                        <span class="room-code-part">Login <strong class="mono" id="bookingRoomCodeUser">room101</strong></span>
+                        <span class="room-code-part">Code <strong class="mono room-code-pin" id="bookingRoomCodePin">Not set</strong></span>
+                        <span class="room-code-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateRoomPin()">New code</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="copyRoomLoginCode()">Copy</button>
+                        </span>
+                    </div>
+                    <input type="hidden" id="bookingRoomPin">
                 </div>
                 <div class="form-row">
                     <div class="form-group">
@@ -898,7 +931,7 @@
             </div>
             <div class="room-modal-info" id="roomModalInfo"></div>
             <div class="room-details-wrap">
-                <button type="button" class="room-details-toggle" id="roomDetailsToggle" onclick="toggleRoomDetailsEditor()">Edit room type &amp; rate</button>
+                <button type="button" class="room-details-toggle" id="roomDetailsToggle" onclick="toggleRoomDetailsEditor()">Edit room type</button>
                 <div class="room-details-editor" id="roomDetailsEditor" style="display:none;">
                     <div class="form-row">
                         <div class="form-group">
@@ -915,10 +948,6 @@
                                 <option value="Double">Double</option>
                             </select>
                         </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="roomEditPrice">Price / Night (&#8377;)</label>
-                        <input type="number" id="roomEditPrice" min="0" step="1" placeholder="0">
                     </div>
                     <div class="room-details-actions">
                         <button type="button" class="btn btn-secondary btn-sm" onclick="toggleRoomDetailsEditor(false)">Cancel</button>
@@ -1215,9 +1244,9 @@
 
     <script src="js/utils.js?v=20261227d"></script>
     <script src="js/firebase-config.js?v=20261227d"></script>
-    <script src="js/credentials.js?v=20261230a"></script>
-    <script src="js/security.js?v=20261230a"></script>
-    <script src="js/data.js?v=20261230b"></script>
-    <script src="js/app.js?v=20261230e"></script>
+    <script src="js/credentials.js?v=20261230f"></script>
+    <script src="js/security.js?v=20261230f"></script>
+    <script src="js/data.js?v=20261230f"></script>
+    <script src="js/app.js?v=20261230f"></script>
 </body>
 </html>

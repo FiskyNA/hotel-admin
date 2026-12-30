@@ -11,6 +11,9 @@ let currentBookingFilter = 'all';
 let draftTimers = {};
 let isSaving = false;
 let authSession = null;
+let adminDataLoading = false; // true while the admin dashboard is still fetching data
+let cachedDeviceSessions = []; // last loaded deviceSessions (for the Devices page)
+let currentDeviceFilter = 'active'; // 'active' | 'all' on the Devices page
 
 // Guest portal state (room users)
 let guestBooking = null;
@@ -83,6 +86,74 @@ const PAGE_LABELS = {
 
 function lookupCredential(username) {
     return (typeof getCredential === 'function') ? getCredential(username) : null;
+}
+
+// Room portal login is per booking: a 6-digit numeric code the guest can easily
+// read out / type on a phone. It only works while that booking's stay is active.
+function generateRoomPin() {
+    let n;
+    try {
+        const buf = new Uint32Array(1);
+        crypto.getRandomValues(buf);
+        n = buf[0];
+    } catch (e) {
+        n = Math.floor(Math.random() * 0xFFFFFFFF);
+    }
+    return String(100000 + (n % 900000));
+}
+
+function bookingRoomNumber(booking) {
+    const room = booking ? getRoomById(booking.roomId) : null;
+    return room ? String(room.number || '') : '';
+}
+
+function updateRoomCodeDisplay() {
+    const pinEl = document.getElementById('bookingRoomCodePin');
+    const hidden = document.getElementById('bookingRoomPin');
+    if (!pinEl || !hidden) return;
+    const pin = (hidden.value || '').trim();
+    pinEl.textContent = pin || 'Not set';
+}
+
+function regenerateRoomPin() {
+    const hidden = document.getElementById('bookingRoomPin');
+    if (!hidden) return;
+    hidden.value = generateRoomPin();
+    updateRoomCodeDisplay();
+    showToast('New room code: ' + hidden.value, 'info', 5000);
+}
+
+async function copyRoomLoginCode() {
+    const userEl = document.getElementById('bookingRoomCodeUser');
+    const pinEl = document.getElementById('bookingRoomCodePin');
+    const user = userEl ? userEl.textContent.trim() : '';
+    const pin = pinEl ? pinEl.textContent.trim() : '';
+    if (!user || !pin || pin === 'Not set') {
+        showToast('No room code yet — tap New code first', 'error');
+        return;
+    }
+    const text = 'Hotel Classic guest portal — login: ' + user + ' / code: ' + pin;
+    try {
+        await navigator.clipboard.writeText(text);
+        showToast('Room login code copied');
+    } catch (e) {
+        showToast('Could not copy — please note the code manually', 'error');
+    }
+}
+
+function renderBookingRoomCode(roomNumber, pin) {
+    const box = document.getElementById('bookingRoomCodeBox');
+    const userEl = document.getElementById('bookingRoomCodeUser');
+    const hidden = document.getElementById('bookingRoomPin');
+    if (!box || !userEl || !hidden) return;
+    if (!roomNumber) {
+        box.style.display = 'none';
+        return;
+    }
+    userEl.textContent = 'room' + roomNumber;
+    hidden.value = pin || '';
+    updateRoomCodeDisplay();
+    box.style.display = 'flex';
 }
 
 function safeImg(src) {
@@ -173,7 +244,7 @@ function debounceDraft(key, getFormData, delay = 500) {
     draftTimers[key] = setTimeout(() => saveDraft(key, getFormData()), delay);
 }
 
-function showToast(message, type = 'success') {
+function showToast(message, type = 'success', duration = 3000) {
     const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     toast.className = 'toast toast-' + type;
@@ -181,7 +252,7 @@ function showToast(message, type = 'success') {
     container.appendChild(toast);
     setTimeout(() => {
         if (toast.parentNode) toast.remove();
-    }, 3000);
+    }, duration);
 }
 
 function showConfirmDialog(message) {
@@ -248,12 +319,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             // Guest sessions load only their own booking, guests and requests.
             await startGuestSession(authSession);
         } else {
-            await initRooms();
-            await loadAllData();
-            await updateRoomStatusesFromBookings();
-            knownAdminRequestIds = new Set(cachedRequests.map(r => r.id));
-            startRequestsListener();
-            renderDashboard();
+            await enterAdminApp();
         }
     } catch (err) {
         console.error('Init error:', err);
@@ -305,8 +371,54 @@ function startRequestsListener() {
     } catch (e) { /* ignore */ }
 }
 
+// Admin start-up: paint the room rack as soon as rooms arrive, show loading
+// placeholders for everything else, and never let one slow or failed read block
+// the dashboard. Room-status sync runs afterwards in the background.
+async function enterAdminApp() {
+    adminDataLoading = true;
+    renderDashboard(); // placeholders while rooms load
+
+    try {
+        await initRooms();
+    } catch (err) {
+        console.warn('Could not load rooms', err);
+    }
+    renderDashboard(); // rooms are ready — show the rack and occupancy right away
+
+    await loadAllData();
+    adminDataLoading = false;
+    knownAdminRequestIds = new Set(cachedRequests.map(r => r.id));
+    startRequestsListener();
+    updateRequestsBadge();
+    renderDashboard();
+
+    // Background sync — the dashboard never waits for these writes.
+    updateRoomStatusesFromBookings()
+        .then(() => {
+            if (authSession && authSession.role === 'admin') {
+                renderRoomGrid();
+                renderDashboard();
+            }
+        })
+        .catch(err => console.warn('Room status sync skipped', err));
+}
+
 async function loadAllData() {
-    await Promise.all([getGuests(), getBookings(), getCheckouts(), getRequests(), getShiftNotes(), getActivityLog()]);
+    // Load each collection independently so a single failure does not empty the app.
+    const loaders = [
+        ['guests', () => getGuests()],
+        ['bookings', () => getBookings()],
+        ['checkouts', () => getCheckouts()],
+        ['requests', () => getRequests()],
+        ['shift notes', () => getShiftNotes()],
+        ['activity log', () => getActivityLog()]
+    ];
+    const results = await Promise.allSettled(loaders.map(([, load]) => load()));
+    results.forEach((res, i) => {
+        if (res.status === 'rejected') {
+            console.warn('Could not load ' + loaders[i][0] + ' — continuing with the rest', res.reason);
+        }
+    });
     // Free storage: strip leftover photos from already-completed complaints.
     try { await purgeResolvedComplaintImages(); } catch (e) { /* ignore */ }
 }
@@ -377,6 +489,7 @@ function closeSidebar() {
 }
 
 async function renderDashboard() {
+    const loading = adminDataLoading;
     const guests = cachedGuests;
     const bookings = cachedBookings;
     const rooms = cachedRooms;
@@ -388,27 +501,56 @@ async function renderDashboard() {
     const availableCount = rooms.filter(r => r.status === 'available').length;
     const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
     const totalRooms = rooms.length;
+    const roomsKnown = totalRooms > 0 || !loading;
     const occupancyPct = totalRooms ? Math.round((occupiedCount / totalRooms) * 100) : 0;
 
-    document.getElementById('statTotalGuests').textContent = guests.length;
-    document.getElementById('statActiveBookings').textContent = activeBookings.length;
-    document.getElementById('statAvailableRooms').textContent = availableCount;
-    document.getElementById('statOccupiedRooms').textContent = occupiedCount;
+    // While guests/bookings are still loading show "—" instead of a misleading 0.
+    document.getElementById('statTotalGuests').textContent = loading ? '\u2014' : guests.length;
+    document.getElementById('statActiveBookings').textContent = loading ? '\u2014' : activeBookings.length;
+    document.getElementById('statAvailableRooms').textContent = roomsKnown ? availableCount : '\u2014';
+    document.getElementById('statOccupiedRooms').textContent = roomsKnown ? occupiedCount : '\u2014';
 
     const guestsMeta = document.getElementById('statTotalGuestsMeta');
-    if (guestsMeta) guestsMeta.textContent = guests.length === 1 ? '1 registered profile' : 'Registered profiles';
+    if (guestsMeta) guestsMeta.textContent = loading ? 'Loading guests\u2026' : (guests.length === 1 ? '1 registered profile' : 'Registered profiles');
     const bookingsMeta = document.getElementById('statActiveBookingsMeta');
-    if (bookingsMeta) bookingsMeta.textContent = 'Confirmed or in-house';
+    if (bookingsMeta) bookingsMeta.textContent = loading ? 'Loading bookings\u2026' : 'Confirmed or in-house';
     const availMeta = document.getElementById('statAvailableRoomsMeta');
-    if (availMeta) availMeta.textContent = 'of ' + totalRooms + ' total rooms';
+    if (availMeta) availMeta.textContent = roomsKnown ? ('of ' + totalRooms + ' total rooms') : 'Loading rooms\u2026';
     const occMeta = document.getElementById('statOccupiedRoomsMeta');
-    if (occMeta) occMeta.textContent = occupancyPct + '% occupancy today';
+    if (occMeta) occMeta.textContent = roomsKnown ? (occupancyPct + '% occupancy today') : 'Loading rooms\u2026';
 
     renderRoomGrid();
+
+    if (loading) {
+        renderDashboardLoadingPlaceholders(roomsKnown);
+        return;
+    }
+
     renderRecentBookings();
     renderTodayActivity();
     renderReports();
     renderShiftNotes();
+}
+
+// Lightweight placeholders for dashboard sections that are still fetching.
+function renderDashboardLoadingPlaceholders(roomsKnown) {
+    const tbody = document.getElementById('recentBookingsBody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="cell-empty">Loading recent bookings\u2026</td></tr>';
+
+    const inCount = document.getElementById('todayCheckinsCount');
+    const outCount = document.getElementById('todayCheckoutsCount');
+    if (inCount) inCount.textContent = '\u2013';
+    if (outCount) outCount.textContent = '\u2013';
+    const checkins = document.getElementById('todayCheckins');
+    if (checkins) checkins.innerHTML = '<div class="activity-empty">Loading\u2026</div>';
+    const checkouts = document.getElementById('todayCheckouts');
+    if (checkouts) checkouts.innerHTML = '<div class="activity-empty">Loading\u2026</div>';
+
+    const grid = document.getElementById('reportsGrid');
+    if (grid) {
+        grid.innerHTML = '<div class="reports-loading" role="status">' +
+            (roomsKnown ? 'Loading today\u2019s reports\u2026' : 'Loading dashboard\u2026') + '</div>';
+    }
 }
 
 function formatRs(amount) {
@@ -549,7 +691,7 @@ function renderRoomGrid() {
     const grid = document.getElementById('roomGrid');
     if (!grid) return;
     if (rooms.length === 0) {
-        grid.innerHTML = '<div class="empty-state">No rooms configured.</div>';
+        grid.innerHTML = '<div class="empty-state">' + (adminDataLoading ? 'Loading rooms\u2026' : 'No rooms configured.') + '</div>';
         return;
     }
 
@@ -807,6 +949,7 @@ async function changeBookingStatus(bookingId, newStatus) {
                 if (room && room.number) {
                     await Security.revokeSessionsForUser('room' + room.number, 'checkout');
                 }
+                logActivity('Checked Out', 'Room ' + (room ? room.number : '') + (booking.reference ? ' · ' + booking.reference : '') + ' · status changed');
             }
         } else if (newStatus === 'Checked-In') {
             if (booking) {
@@ -1082,6 +1225,8 @@ async function saveBooking(event) {
         }
 
         const oldGuestIds = existingBooking ? (existingBooking.guestIds || (existingBooking.guestId ? [existingBooking.guestId] : [])) : [];
+        const existingPin = (existingBooking && existingBooking.roomPin) || '';
+        const enteredPin = (document.getElementById('bookingRoomPin').value || '').trim();
         const booking = {
             id: id,
             reference: (existingBooking && existingBooking.reference) || nextBookingReference(),
@@ -1096,16 +1241,24 @@ async function saveBooking(event) {
             pricePerNight: Math.max(0, parseFloat(document.getElementById('bookingPrice').value) || 0),
             totalPrice: Math.max(0, parseFloat(document.getElementById('bookingTotal').value) || 0),
             advancePaid: Math.max(0, parseFloat(document.getElementById('bookingAdvance').value) || 0),
+            // Per-booking guest portal code (6 digits) — kept on edit, generated if missing.
+            roomPin: enteredPin || existingPin || generateRoomPin(),
             createdAt: (existingBooking && existingBooking.createdAt) || new Date().toISOString()
         };
 
         await saveBookingData(booking);
         const bookedRoom = getRoomById(roomId);
-        logActivity(isEdit ? 'Edited Booking' : 'Added Booking', (booking.reference || id) + (bookedRoom ? (' · Room ' + bookedRoom.number) : ''));
+        const roomLabel = bookedRoom ? ('Room ' + bookedRoom.number) : '';
+        logActivity(isEdit ? 'Edited Booking' : 'Added Booking', (booking.reference || id) + (roomLabel ? (' · ' + roomLabel) : ''));
         await updateRoomStatusesFromBookings();
         await syncGuestActiveRoomEmails(oldGuestIds.concat(guestIds));
         clearDraft('booking');
-        showToast(isEdit ? 'Booking updated' : 'Booking added');
+        if (bookedRoom && (!isEdit || !existingPin)) {
+            // Show the guest portal code long enough for staff to note it / tell the guest.
+            showToast((isEdit ? 'Booking updated' : 'Booking added') + ' · Guest login: room' + bookedRoom.number + ' / code ' + booking.roomPin, 'success', 8000);
+        } else {
+            showToast(isEdit ? 'Booking updated' : 'Booking added');
+        }
         closeBookingModal();
         renderRoomGrid();
         renderBookings();
@@ -1182,6 +1335,10 @@ async function saveRoomStatus() {
         }
 
         await updateRoomStatus(currentRoomId, newStatus);
+        if (oldStatus !== newStatus) {
+            const statusLabel = { available: 'Available', occupied: 'Occupied', cleaning: 'Cleaning', maintenance: 'Maintenance' };
+            logActivity('Room Status', 'Room ' + (room ? room.number : '') + ' → ' + (statusLabel[newStatus] || newStatus));
+        }
         showToast('Room status updated');
         closeRoomModal();
         renderRoomGrid();
@@ -1352,6 +1509,10 @@ async function openBookingModal(id) {
     document.getElementById('bookingGuestFilter').value = 'never-booked';
     document.getElementById('autoTotal').checked = true;
     document.getElementById('bookingTotal').readOnly = true;
+    const codeBox = document.getElementById('bookingRoomCodeBox');
+    if (codeBox) codeBox.style.display = 'none';
+    const pinHidden = document.getElementById('bookingRoomPin');
+    if (pinHidden) pinHidden.value = '';
     currentRoomFilter = 'all';
     document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
     document.querySelector('#roomFilterChips .chip').classList.add('active');
@@ -1370,6 +1531,7 @@ async function openBookingModal(id) {
             populateGuestCheckboxes(guestIds);
             populateRoomDropdown(booking.roomId);
             document.getElementById('bookingRoom').value = booking.roomId;
+            renderBookingRoomCode(bookingRoomNumber(booking), booking.roomPin || '');
             document.getElementById('bookingCheckIn').value = booking.checkIn;
             document.getElementById('bookingCheckOut').value = booking.checkOut;
             document.getElementById('bookingCheckInTime').value = booking.checkInTime || '14:00';
@@ -1496,17 +1658,20 @@ function populateRoomDropdown(includeRoomId) {
 }
 
 function updateBookingPrice() {
+    // Room rates change through the day, so rooms carry no price. Staff type the
+    // nightly rate manually on each booking. Refresh the guest-login code box
+    // for the chosen room (keeping an existing code while editing).
     const roomId = document.getElementById('bookingRoom').value;
-    const priceInput = document.getElementById('bookingPrice');
-    if (roomId) {
-        const room = getRoomById(roomId);
-        if (room && room.pricePerNight > 0) {
-            priceInput.value = room.pricePerNight;
+    const room = roomId ? getRoomById(roomId) : null;
+    const box = document.getElementById('bookingRoomCodeBox');
+    const hidden = document.getElementById('bookingRoomPin');
+    if (box) {
+        if (room) {
+            const pin = (hidden && hidden.value) ? hidden.value : generateRoomPin();
+            renderBookingRoomCode(String(room.number || ''), pin);
         } else {
-            priceInput.value = '';
+            box.style.display = 'none';
         }
-    } else {
-        priceInput.value = '';
     }
     calculateTotal();
 }
@@ -1548,7 +1713,7 @@ function onTotalManualEdit() {
 
 function renderRoomModalInfo(room) {
     document.getElementById('roomModalInfo').innerHTML = `
-        <p><strong>Type:</strong> ${escapeHtml(room.type)} | <strong>Bed:</strong> ${escapeHtml(room.bedType)} | <strong>Price:</strong> ${escapeHtml(formatCurrency(room.pricePerNight))}</p>
+        <p><strong>Type:</strong> ${escapeHtml(room.type)} | <strong>Bed:</strong> ${escapeHtml(room.bedType)}</p>
     `;
 }
 
@@ -1558,23 +1723,24 @@ function toggleRoomDetailsEditor(force) {
     if (!editor) return;
     const show = (typeof force === 'boolean') ? force : (editor.style.display === 'none');
     editor.style.display = show ? 'block' : 'none';
-    if (toggle) toggle.textContent = show ? 'Hide room editor' : 'Edit room type & rate';
+    if (toggle) toggle.textContent = show ? 'Hide room editor' : 'Edit room type';
 }
 
 async function handleSaveRoomDetails() {
     if (!currentRoomId || isSaving) return;
     const type = document.getElementById('roomEditType').value;
     const bedType = document.getElementById('roomEditBedType').value;
-    const pricePerNight = Math.max(0, Number(document.getElementById('roomEditPrice').value) || 0);
     const btn = document.getElementById('saveRoomDetailsBtn');
     isSaving = true;
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
     try {
-        await saveRoomDetails(currentRoomId, { type, bedType, pricePerNight });
+        await saveRoomDetails(currentRoomId, { type, bedType });
         const room = getRoomById(currentRoomId);
         if (room) renderRoomModalInfo(room);
+        logActivity('Edited Room', 'Room ' + (room ? room.number : '') + ' · ' + type + ' / ' + bedType);
         toggleRoomDetailsEditor(false);
         renderRoomGrid();
+        renderDashboard();
         showToast('Room details updated');
     } catch (err) {
         console.error('Save room details error:', err);
@@ -1594,7 +1760,6 @@ function openRoomModal(roomId) {
     renderRoomModalInfo(room);
     document.getElementById('roomEditType').value = room.type || 'Non-AC';
     document.getElementById('roomEditBedType').value = room.bedType || 'Double';
-    document.getElementById('roomEditPrice').value = room.pricePerNight || 0;
     toggleRoomDetailsEditor(false);
 
     if (room.status === 'occupied') {
@@ -1632,6 +1797,10 @@ function openRoomModal(roomId) {
                     <div class="room-booking-row">
                         <span class="room-booking-label">Reference</span>
                         <span><strong>${escapeHtml(booking.reference || '-')}</strong></span>
+                    </div>
+                    <div class="room-booking-row">
+                        <span class="room-booking-label">Guest portal</span>
+                        <span>Login <strong class="mono">room${escapeHtml(room.number)}</strong> &middot; Code <strong class="mono">${booking.roomPin ? escapeHtml(booking.roomPin) : 'Not set (Edit booking → New code)'}</strong></span>
                     </div>
                 </div>
             `;
@@ -1688,6 +1857,7 @@ async function checkoutRoom() {
         if (roomNum) {
             await Security.revokeSessionsForUser('room' + roomNum, 'checkout');
         }
+        logActivity('Checked Out', 'Room ' + roomNum + (activeBooking && activeBooking.reference ? ' · ' + activeBooking.reference : ''));
         showToast('Room checked out');
         closeRoomModal();
         renderRoomGrid();
@@ -1722,11 +1892,14 @@ function setupLogin() {
         const username = document.getElementById('loginUsername').value.trim().toLowerCase().replace(/\s+/g, '');
         const password = document.getElementById('loginPassword').value.trim();
 
+        const audit = (action, details, actor) => logActivity(action, details, actor);
+
         try {
             // --- Firewall / DDoS: rate-limit login attempts per account ---
             const rateKey = 'login:' + username;
             const limit = Security.checkRateLimit(rateKey);
             if (!limit.allowed) {
+                audit('Login Failed', username + ' · too many attempts', { username: username || 'unknown', role: 'system' });
                 showLoginError(LOGIN_ERROR_TEXT);
                 return;
             }
@@ -1735,6 +1908,7 @@ function setupLogin() {
             let role = null;
             let displayName = null;
             let authUid = null;
+            let guestCtx = null;
 
             if (useFirebase) {
                 const fbRes = await Security.signInFirebase(username, password);
@@ -1746,12 +1920,26 @@ function setupLogin() {
                 if (!cred) {
                     // Unknown account: still count as a failure to thwart enumeration
                     Security.recordFailure(rateKey);
+                    audit('Login Failed', (username || 'unknown') + ' · unknown account', { username: username || 'unknown', role: 'system' });
                     showLoginError(LOGIN_ERROR_TEXT);
                     return;
                 }
-                if (password !== cred.password) {
+                if (cred.role === 'guest') {
+                    // Room accounts have no fixed password: the guest signs in with the
+                    // 6-digit code on the booking that is active for that room right now.
+                    guestCtx = await findGuestContext(username);
+                    const expectedPin = (guestCtx && guestCtx.booking) ? String(guestCtx.booking.roomPin || '') : '';
+                    if (!guestCtx || !guestCtx.booking || !expectedPin || password !== expectedPin) {
+                        Security.recordFailure(rateKey);
+                        console.warn('Login blocked: wrong room code for', username);
+                        audit('Login Failed', username + ' · ' + (guestCtx && guestCtx.booking ? 'wrong room code' : 'no active stay'), { username, role: 'guest' });
+                        showLoginError(LOGIN_ERROR_TEXT);
+                        return;
+                    }
+                } else if (password !== cred.password) {
                     Security.recordFailure(rateKey);
                     console.warn('Login blocked: wrong password for', username);
+                    audit('Login Failed', username + ' · wrong password', { username, role: cred.role });
                     showLoginError(LOGIN_ERROR_TEXT);
                     return;
                 }
@@ -1762,13 +1950,14 @@ function setupLogin() {
             // Room users: logging in means they have checked in.
             // Verify an active booking for their room before allowing access.
             if (role === 'guest') {
-                const booking = await findActiveBookingForUsername(username);
+                const booking = guestCtx ? guestCtx.booking : await findActiveBookingForUsername(username);
                 if (!booking) {
                     if (useFirebase && typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser) {
                         await fbAuth.signOut().catch(() => {});
                     }
                     Security.recordFailure(rateKey);
                     console.warn('Login blocked: no active check-in booking for', username);
+                    audit('Login Failed', username + ' · no active stay', { username, role: 'guest' });
                     showLoginError(LOGIN_ERROR_TEXT);
                     return;
                 }
@@ -1783,21 +1972,20 @@ function setupLogin() {
             document.getElementById('appLayout').style.display = 'flex';
             updateTopbar(authSession);
 
+            let loginDetail = 'Front desk';
             if (authSession.role === 'guest') {
                 const ok = await startGuestSession(authSession);
                 if (!ok) return;
+                const num = (guestCtx && guestCtx.room && guestCtx.room.number) || (guestRoom && guestRoom.number) || username.replace(/^room/i, '');
+                loginDetail = 'Room ' + num + ' · guest portal';
             } else {
                 primeNotificationAudio(); // unlock sound on this user click (admin)
-                await initRooms();
-                await loadAllData();
-                await updateRoomStatusesFromBookings();
-                knownAdminRequestIds = new Set(cachedRequests.map(r => r.id));
-                startRequestsListener();
-                updateRequestsBadge();
-                renderDashboard();
+                loginDetail = username === 'creator' ? 'Creator account' : 'Front desk';
+                await enterAdminApp();
             }
 
             showToast('Welcome back, ' + (displayName || username));
+            audit('Signed In', loginDetail, { username, role });
         } catch (err) {
             console.error('Login error', err);
             // One generic message for every failure (no enumeration)
@@ -1809,6 +1997,13 @@ function setupLogin() {
     });
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
+        if (authSession) {
+            const isGuest = authSession.role === 'guest';
+            const detail = isGuest
+                ? ('Room ' + ((guestRoom && guestRoom.number) || String(authSession.username || '').replace(/^room/i, '')))
+                : (authSession.username === 'creator' ? 'Creator account' : 'Front desk');
+            await logActivity('Signed Out', detail, { username: authSession.username, role: authSession.role });
+        }
         if (authSession && authSession.role === 'guest') {
             if (guestBookingUnsub) { try { guestBookingUnsub(); } catch (e) { } guestBookingUnsub = null; }
             if (requestsUnsub) { try { requestsUnsub(); } catch (e) { } requestsUnsub = null; }
@@ -1922,26 +2117,80 @@ function showLogoutNotice() {
     }
 }
 
+function deviceAccountLabel(d) {
+    const u = String((d && d.username) || '');
+    if (/^room\d+$/i.test(u)) return 'Room ' + u.replace(/^room/i, '') + ' · guest portal';
+    if (u === 'creator') return 'Creator · full admin';
+    if (u === 'admin') return 'Front desk · admin';
+    return u || 'Unknown account';
+}
+
 async function loadDevices() {
-    if (!authSession) return;
-    const devices = await Security.getLoggedInDevices(authSession.username);
+    if (!authSession || authSession.role !== 'admin') return;
     const container = document.getElementById('devicesContainer');
-    if (!devices || devices.length === 0) {
-        container.innerHTML = '<div class="empty-state">No active sessions found.</div>';
+    const summary = document.getElementById('devicesSummary');
+    if (container) container.innerHTML = '<div class="empty-state">Loading devices…</div>';
+    if (summary) summary.textContent = '';
+    let all = [];
+    try {
+        all = await Security.getAllDeviceSessions();
+    } catch (e) {
+        console.warn('Could not load devices', e);
+    }
+    cachedDeviceSessions = Array.isArray(all) ? all : [];
+    renderDevices();
+}
+
+function setDeviceFilter(filter, btn) {
+    currentDeviceFilter = filter === 'all' ? 'all' : 'active';
+    document.querySelectorAll('#deviceFilterChips .chip').forEach(c => c.classList.remove('active'));
+    if (btn) {
+        btn.classList.add('active');
+    } else {
+        const match = document.querySelector('#deviceFilterChips .chip[data-filter="' + currentDeviceFilter + '"]');
+        if (match) match.classList.add('active');
+    }
+    renderDevices();
+}
+
+function renderDevices() {
+    const container = document.getElementById('devicesContainer');
+    if (!container) return;
+    const summary = document.getElementById('devicesSummary');
+    const all = [...(cachedDeviceSessions || [])].sort((a, b) => new Date(b.loginAt || 0) - new Date(a.loginAt || 0));
+    const activeList = all.filter(d => d.active !== false);
+    if (summary) {
+        summary.textContent = activeList.length + ' active · ' + all.length + ' saved';
+    }
+    const list = currentDeviceFilter === 'active' ? activeList : all;
+    if (list.length === 0) {
+        container.innerHTML = '<div class="empty-state">' +
+            (currentDeviceFilter === 'active' ? 'No active sessions right now.' : 'No device sessions recorded yet.') +
+            '</div>';
         return;
     }
-    container.innerHTML = devices.map(d => {
+    container.innerHTML = list.map(d => {
         const active = d.active !== false;
-        const date = new Date(d.loginAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+        const when = d.loggedOutAt || d.revokedAt || d.loginAt;
+        const date = when ? new Date(when).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '-';
         const isOwn = d.sessionId === (authSession && authSession.sessionId);
+        const isGuest = /^room\d+$/i.test(String(d.username || ''));
+        let badge;
+        if (active) badge = '<span class="device-badge active">Active</span>';
+        else if (d.revokedAt || d.reason === 'checkout') badge = '<span class="device-badge inactive">Revoked</span>';
+        else badge = '<span class="device-badge inactive">Signed out</span>';
+        const endNote = active ? ('Signed in ' + date) : ((d.revokedAt ? 'Revoked ' : 'Signed out ') + date);
         return `
-            <div class="device-item">
+            <div class="device-item${isOwn ? ' device-item--own' : ''}">
                 <div class="device-info">
-                    <div class="device-user">${escapeHtml(d.username)}</div>
-                    <div class="device-meta">${escapeHtml(d.deviceId)} &bull; ${escapeHtml(d.platform)} &bull; ${escapeHtml(date)}</div>
+                    <div class="device-user">
+                        <span class="${isGuest ? 'room-chip-inline' : 'admin-chip-inline'}">${escapeHtml(deviceAccountLabel(d))}</span>
+                        ${isOwn ? '<span class="device-own-tag">This device</span>' : ''}
+                    </div>
+                    <div class="device-meta">${escapeHtml(endNote)}${d.platform ? ' &bull; ' + escapeHtml(d.platform) : ''}${d.deviceId ? ' &bull; <span class="mono">' + escapeHtml(String(d.deviceId).slice(0, 16)) + '</span>' : ''}</div>
                 </div>
                 <div class="device-actions">
-                    <span class="device-badge ${active ? 'active' : 'inactive'}">${active ? 'Active' : 'Revoked'}</span>
+                    ${badge}
                     ${active && !isOwn
                         ? `<button class="btn btn-danger-outline btn-sm" onclick="revokeDevice('${escapeHtml(d.sessionId)}')">Revoke</button>`
                         : ''}
@@ -1952,14 +2201,30 @@ async function loadDevices() {
 }
 
 async function revokeDevice(sessionId) {
-    if (!(await showConfirmDialog('Revoke this device session? The user will be signed out.'))) return;
+    const target = (cachedDeviceSessions || []).find(d => d.sessionId === sessionId);
+    const who = target ? deviceAccountLabel(target) : 'this device';
+    if (!(await showConfirmDialog('Revoke ' + who + '? That device will be signed out immediately.'))) return;
     try {
         await Security.revokeDevice(sessionId);
+        logActivity('Revoked Device', who + (target && target.deviceId ? ' · ' + String(target.deviceId).slice(0, 16) : ''));
         showToast('Device revoked');
         await loadDevices();
     } catch (err) {
         console.error('Revoke device error:', err);
         showToast('Could not revoke device', 'error');
+    }
+}
+
+async function pruneInactiveDevices() {
+    if (!(await showConfirmDialog('Delete signed-out / revoked device records older than 24 hours? Active sessions are never touched.'))) return;
+    try {
+        const removed = await Security.pruneInactiveSessions(24);
+        logActivity('Cleared Devices', String(removed || 0) + ' old session record(s) removed');
+        showToast(removed ? (removed + ' old session record(s) removed') : 'Nothing old to clear');
+        await loadDevices();
+    } catch (err) {
+        console.error('Prune devices error:', err);
+        showToast('Could not clear inactive sessions', 'error');
     }
 }
 
@@ -2011,10 +2276,12 @@ async function handleExportEncryptionKey() {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
             try {
                 await navigator.clipboard.writeText(key);
+                logActivity('Exported Key', 'Encryption backup key revealed and copied');
                 showToast('Backup key revealed and copied to clipboard');
                 return;
             } catch (e) { /* clipboard denied; key is still selected */ }
         }
+        logActivity('Exported Key', 'Encryption backup key revealed');
         showToast('Backup key revealed — copy it somewhere safe', 'info');
     } catch (err) {
         console.error('Export key error:', err);
@@ -2038,6 +2305,7 @@ async function handleImportEncryptionKey() {
         await getGuests();
         renderGuests();
         renderDashboard();
+        logActivity('Imported Key', 'Encryption backup key imported from another device');
         showToast('Encryption key imported and guests reloaded');
     } catch (err) {
         console.error('Import key error:', err);
@@ -2306,7 +2574,7 @@ function renderGuestHome() {
         </div>
         <div class="guest-detail-row">
             <div class="guest-detail-label">Price / Night</div>
-            <div class="guest-detail-value">${Number(guestRoom.pricePerNight) > 0 ? formatRs(guestRoom.pricePerNight) : 'Included'}</div>
+            <div class="guest-detail-value">${Number(guestBooking.pricePerNight) > 0 ? formatRs(guestBooking.pricePerNight) : 'As per front desk'}</div>
         </div>
         <div class="guest-detail-row">
             <div class="guest-detail-label">Reference</div>
@@ -2680,6 +2948,7 @@ async function submitComplaint(event) {
             createdAt: new Date().toISOString()
         };
         await createRequest(req);
+        logActivity('Complaint', req.categoryLabel + ' · Room ' + guestRoom.number);
         showToast('Complaint submitted');
         closeComplaintModal();
         renderGuestRequests();
@@ -2725,6 +2994,7 @@ async function submitServiceRequest(type) {
             createdAt: new Date().toISOString()
         };
         await createRequest(req);
+        logActivity('Guest Request', requestTypeLabel(type) + ' · Room ' + guestRoom.number);
         showToast(requestTypeLabel(type) + ' requested');
         renderGuestRequests();
     } catch (err) {
@@ -2819,6 +3089,7 @@ async function submitCheckoutRequest(event) {
             req.rating = checkoutRatingValue;
         }
         await createRequest(req);
+        logActivity('Guest Request', 'Check-out · Room ' + guestRoom.number);
         showToast('Check-out requested');
         closeCheckoutModal();
         renderGuestRequests();
@@ -2885,7 +3156,7 @@ async function openStayRequestModal(type) {
                     opt.dataset.roomNumber = String(r.number || '');
                     const labelParts = ['Room ' + r.number];
                     if (r.type) labelParts.push(r.type);
-                    if (r.pricePerNight) labelParts.push('\u20B9' + Number(r.pricePerNight).toLocaleString('en-IN') + '/night');
+                    if (r.bedType) labelParts.push(r.bedType);
                     opt.textContent = labelParts.join(' · ');
                     select.appendChild(opt);
                 });
@@ -3033,6 +3304,7 @@ async function cancelGuestRequest(requestId) {
     if (!(await showConfirmDialog(message))) return;
     try {
         await deleteRequestData(requestId);
+        logActivity('Cancelled Request', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber);
         showToast('Request cancelled');
         renderGuestRequests();
     } catch (err) {
@@ -3201,6 +3473,7 @@ async function submitConfirmRequest() {
     if (btn) { btn.disabled = true; btn.textContent = 'Confirming...'; }
     try {
         await updateRequestStatus(r.id, 'confirmed', staffNote);
+        logActivity(r.type === 'complaint' ? 'Acknowledged Complaint' : 'Confirmed Request', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber + (staffNote ? (' · "' + staffNote + '"') : ''));
         closeConfirmRequestModal();
         showToast(r.type === 'complaint' ? 'Complaint acknowledged' : 'Request confirmed');
         await loadRequests();
@@ -3233,6 +3506,7 @@ async function completeRequest(requestId) {
         if (!ok) return;
         try {
             await completeComplaintData(requestId);
+            logActivity('Completed Complaint', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber);
             showToast('Complaint completed — photo deleted; moved to Archive');
         } catch (err) {
             console.error('Complaint completion error', err);
@@ -3244,6 +3518,7 @@ async function completeRequest(requestId) {
     }
     try {
         await updateRequestStatus(requestId, 'done');
+        logActivity('Completed Request', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber);
         showToast('Request completed — ready to delete');
     } catch (err) {
         console.error('Complete request error', err);
@@ -3261,6 +3536,7 @@ async function deleteRequestPermanently(requestId) {
     if (!(await showConfirmDialog('Permanently delete ' + label + '? This cannot be undone.'))) return;
     try {
         await deleteRequestData(requestId);
+        logActivity('Deleted Request', requestTypeLabel(r.type) + ' · Room ' + r.roomNumber);
         showToast('Request deleted');
         await loadRequests();
     } catch (err) {
@@ -3298,6 +3574,7 @@ async function confirmCheckoutRequest(r) {
         return;
     }
     await updateRoomStatusesFromBookings();
+    logActivity('Checked Out', 'Room ' + r.roomNumber + (r.bookingId ? ' · guest-requested check-out confirmed' : ''));
     showToast('Room ' + r.roomNumber + ' checked out');
     renderRoomGrid();
     renderBookings();
@@ -3809,25 +4086,50 @@ async function loadActivityLog() {
     renderActivityLog();
 }
 
+// Start of the selected date window (local time), or null for "all dates".
+function getActivityDateCutoff() {
+    const sel = document.getElementById('activityDateFilter');
+    const val = sel ? sel.value : 'all';
+    if (val === 'all' || !val) return null;
+    const now = new Date();
+    if (val === 'today') {
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    }
+    const days = Math.max(1, parseInt(val, 10) || 7);
+    // "Last 7 days" includes today plus the previous 6 days.
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
+}
+
 function renderActivityLog() {
     const tbody = document.getElementById('activityLogBody');
     if (!tbody) return;
     const searchEl = document.getElementById('activitySearch');
     const q = ((searchEl && searchEl.value) || '').trim().toLowerCase();
-    const list = (cachedActivityLog || []).filter(entry => {
+    const cutoff = getActivityDateCutoff();
+    const all = cachedActivityLog || [];
+    const list = all.filter(entry => {
+        if (cutoff !== null) {
+            const ts = entry.createdAt ? new Date(entry.createdAt).getTime() : 0;
+            if (!ts || ts < cutoff) return false;
+        }
         if (!q) return true;
         return String(entry.actor || '').toLowerCase().includes(q)
             || String(entry.action || '').toLowerCase().includes(q)
             || String(entry.details || '').toLowerCase().includes(q);
     });
     if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">No activity recorded yet</td></tr>';
+        const filtered = q || cutoff !== null;
+        tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">' +
+            (filtered ? 'No activity matches these filters' : 'No activity recorded yet') +
+            '</td></tr>';
         return;
     }
     tbody.innerHTML = list.map(entry => {
         const dt = entry.createdAt ? formatRequestTime(entry.createdAt) : '-';
         const who = entry.actor || 'system';
-        const roleTag = entry.role === 'guest' ? ' <span class="guest-tag">guest</span>' : '';
+        let roleTag = '';
+        if (entry.role === 'guest') roleTag = ' <span class="guest-tag">guest</span>';
+        else if (entry.role === 'admin') roleTag = ' <span class="admin-tag">admin</span>';
         return `
             <tr>
                 <td class="cell-date">${escapeHtml(dt)}</td>

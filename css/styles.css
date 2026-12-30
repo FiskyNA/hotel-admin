@@ -3774,3 +3774,254 @@ a:focus-visible {
         max-width: none;
     }
 }
+
+/* ============================================================================
+   Guest room login code, Devices toolbar, Activity filters & mobile polish
+   ============================================================================ */
+.room-code-box {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+
+.room-code-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 8px;
+}
+
+.room-code-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+}
+
+.room-code-hint {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+}
+
+.room-code-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.room-code-part {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+}
+
+.room-code-pin {
+    font-size: 16px;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+}
+
+.room-code-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.toolbar-select {
+    padding: 8px 30px 8px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.3;
+    cursor: pointer;
+    outline: none;
+}
+
+.toolbar-select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(197, 146, 46, 0.24);
+}
+
+.toolbar-note {
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+}
+
+.reports-loading {
+    grid-column: 1 / -1;
+    padding: 26px 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-muted);
+}
+
+.device-item--own {
+    background: rgba(197, 146, 46, 0.05);
+}
+
+.room-chip-inline,
+.admin-chip-inline {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--ink);
+}
+
+.room-chip-inline {
+    background: rgba(197, 146, 46, 0.1);
+    border-color: rgba(197, 146, 46, 0.32);
+}
+
+.device-own-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+
+.admin-tag {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--ink-muted);
+}
+
+/* ---------- Phone polish ---------- */
+@media (max-width: 768px) {
+    .form-group input,
+    .form-group select,
+    .form-group textarea,
+    .search-field input,
+    .toolbar-select,
+    .key-textarea,
+    .password-field input {
+        font-size: 16px;
+    }
+    .table-wrapper {
+        -webkit-overflow-scrolling: touch;
+    }
+    .table-toolbar--split {
+        align-items: stretch;
+    }
+    .table-toolbar--split .toolbar-select {
+        width: 100%;
+    }
+    .device-item {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 13px 14px;
+    }
+    .device-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .room-code-actions {
+        margin-left: 0;
+        width: 100%;
+    }
+    .room-code-actions .btn {
+        flex: 1;
+    }
+    .page-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .page-header-actions .btn {
+        min-width: 0;
+        width: auto;
+    }
+    .btn {
+        min-height: 38px;
+    }
+    .btn-sm {
+        min-height: 34px;
+        padding: 7px 12px;
+    }
+    .chip {
+        padding: 6px 12px;
+        font-size: 12px;
+    }
+    .modal-overlay {
+        padding: 10px;
+    }
+    .modal {
+        max-height: 92vh;
+        max-height: 92dvh;
+        border-radius: 16px;
+    }
+    .modal-header {
+        padding: 14px 16px;
+    }
+    .modal-footer {
+        padding: 12px 16px;
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 480px) {
+    .login-card {
+        padding: 22px 16px;
+    }
+    .login-header h1 {
+        font-size: 24px;
+    }
+    .topbar {
+        padding: 0 12px;
+    }
+    .page {
+        padding: 16px 12px 36px;
+    }
+    .kpi-strip {
+        grid-template-columns: 1fr;
+    }
+    .kpi-item {
+        border-right: none !important;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+    .kpi-item:last-child {
+        border-bottom: none;
+    }
+    .reports-ledger {
+        grid-template-columns: 1fr;
+    }
+    .report-tile {
+        border-right: none !important;
+    }
+    .activity-name,
+    .activity-room {
+        font-size: 12.5px;
+    }
+    .modal-footer .btn {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+    .room-code-pin {
+        font-size: 15px;
+    }
+}

@@ -1,21 +1,23 @@
+// Rooms are seeded WITHOUT prices: rates change through the day, so staff type
+// the price per night manually on every booking (it is stored on the booking).
 const ROOMS_DATA = [
-    { number: '101', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '102', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '103', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '104', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '105', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '106', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '107', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '108', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '201', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '202', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '203', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '204', type: 'AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '205', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '206', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '301', type: 'Non-AC', bedType: 'Single', pricePerNight: 1000 },
-    { number: '302', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 },
-    { number: '303', type: 'Non-AC', bedType: 'Double', pricePerNight: 0 }
+    { number: '101', type: 'AC', bedType: 'Double' },
+    { number: '102', type: 'AC', bedType: 'Double' },
+    { number: '103', type: 'AC', bedType: 'Double' },
+    { number: '104', type: 'AC', bedType: 'Double' },
+    { number: '105', type: 'Non-AC', bedType: 'Double' },
+    { number: '106', type: 'Non-AC', bedType: 'Double' },
+    { number: '107', type: 'Non-AC', bedType: 'Double' },
+    { number: '108', type: 'Non-AC', bedType: 'Double' },
+    { number: '201', type: 'AC', bedType: 'Double' },
+    { number: '202', type: 'AC', bedType: 'Double' },
+    { number: '203', type: 'AC', bedType: 'Double' },
+    { number: '204', type: 'AC', bedType: 'Double' },
+    { number: '205', type: 'Non-AC', bedType: 'Double' },
+    { number: '206', type: 'Non-AC', bedType: 'Double' },
+    { number: '301', type: 'Non-AC', bedType: 'Single' },
+    { number: '302', type: 'Non-AC', bedType: 'Double' },
+    { number: '303', type: 'Non-AC', bedType: 'Double' }
 ];
 
 let cachedRooms = [];
@@ -38,7 +40,6 @@ async function initRooms(options) {
                 number: r.number,
                 type: r.type,
                 bedType: r.bedType,
-                pricePerNight: r.pricePerNight,
                 status: 'available'
             });
         });
@@ -159,10 +160,10 @@ async function updateRoomStatus(roomId, status) {
 }
 
 async function saveRoomDetails(roomId, updates) {
+    // Room rates are not stored on rooms anymore; only type & bed type.
     const clean = {
         type: updates.type,
-        bedType: updates.bedType,
-        pricePerNight: Math.max(0, Number(updates.pricePerNight) || 0)
+        bedType: updates.bedType
     };
     await db.collection('rooms').doc(roomId).update(clean);
     const room = cachedRooms.find(r => r.id === roomId);
@@ -496,15 +497,17 @@ async function getActivityLog() {
     return cachedActivityLog;
 }
 
-async function logActivity(action, details) {
+// actorOverride lets login failures / signed-out events record who they were about.
+async function logActivity(action, details, actorOverride) {
     try {
         const session = (typeof authSession !== 'undefined' && authSession)
             ? authSession
             : (typeof Security !== 'undefined' && Security.getCurrentSession ? Security.getCurrentSession() : null);
+        const actor = (actorOverride && (actorOverride.username || actorOverride.role)) ? actorOverride : session;
         const entry = {
             id: generateId(),
-            actor: (session && session.username) ? session.username : 'system',
-            role: (session && session.role) ? session.role : 'system',
+            actor: (actor && actor.username) ? actor.username : 'system',
+            role: (actor && actor.role) ? actor.role : 'system',
             action: String(action || 'Activity'),
             details: String(details || ''),
             createdAt: new Date().toISOString()
