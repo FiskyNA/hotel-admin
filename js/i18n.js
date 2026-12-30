@@ -519,7 +519,10 @@ const I18n = (function () {
     'Extend stay': 'प्रवास बढ़ाएं',
     'Check Out': 'चेक-आउट',
     'Overdue': 'समय पार',
-    'Overdue check-out:': 'समय पार चेक-आउट:'
+    'Overdue check-out:': 'समय पार चेक-आउट:',
+    'Remind': 'रिमाइंड',
+    'Send WhatsApp check-out reminder': 'WhatsApp चेक-आउट रिमाइंडर भेजें',
+    'Send WhatsApp booking confirmation & location': 'WhatsApp बुकिंग कन्फर्मेशन और लोकेशन भेजें'
   };
 
   // Regex patterns for dynamic phrases

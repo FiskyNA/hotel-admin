@@ -231,6 +231,93 @@ function sendCheckoutThankYouWhatsApp(bookingId, fallbackRoomNum) {
     window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+function openWhatsAppMessage(phone, msg) {
+    let digits = String(phone || '').replace(/\D+/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    const url = (digits.length >= 10 ? ('https://wa.me/' + digits) : 'https://wa.me/')
+        + '?text=' + encodeURIComponent(msg);
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function sendBookingConfirmationWhatsApp(bookingId) {
+    const booking = bookingId ? getBookingById(bookingId) : null;
+    if (!booking) {
+        showToast('Booking not found', 'error');
+        return;
+    }
+    const room = getRoomById(booking.roomId);
+    const guest = getPrimaryGuestForBooking(booking);
+    const isHi = (typeof I18n !== 'undefined' && I18n.getLang && I18n.getLang() === 'hi');
+    const roomNum = room ? room.number : '-';
+    const roomMeta = room ? [room.type, room.bedType].filter(Boolean).join(', ') : '';
+    const checkInStr = formatDisplayDate(booking.checkIn) + (booking.checkInTime ? ', ' + formatTime12(booking.checkInTime) : '');
+    const checkOutStr = formatDisplayDate(booking.checkOut) + (booking.checkOutTime ? ', ' + formatTime12(booking.checkOutTime) : '');
+    const total = Number(booking.totalPrice) || 0;
+    const advance = Number(booking.advancePaid) || 0;
+    const balance = getBookingBalance(booking);
+
+    const lines = isHi
+        ? [
+            'होटल क्लासिक, राजगीर में आपकी बुकिंग कन्फर्म हो गई है' + (guest.name ? (' — ' + guest.name + ' जी') : '') + '!',
+            booking.reference ? ('बुकिंग संदर्भ: ' + booking.reference) : '',
+            'कमरा: ' + roomNum + (roomMeta ? ' (' + roomMeta + ')' : ''),
+            'चेक-इन: ' + checkInStr,
+            'चेक-आउट: ' + checkOutStr,
+            total > 0 ? ('कुल राशि: ₹' + total.toLocaleString('en-IN')) : '',
+            advance > 0 ? ('अग्रिम भुगतान: ₹' + advance.toLocaleString('en-IN')) : '',
+            (total > 0 && balance > 0) ? ('बकाया राशि: ₹' + balance.toLocaleString('en-IN')) : '',
+            'पता: धर्मशाला रोड, बस स्टैंड के पास, राजगीर, नालंदा 803116',
+            'लोकेशन: ' + HOTEL_GOOGLE_REVIEW_URL,
+            'हम आपके स्वागत के लिए उत्सुक हैं!'
+        ]
+        : [
+            'Your booking at Hotel Classic, Rajgir is confirmed' + (guest.name ? (', ' + guest.name) : '') + '!',
+            booking.reference ? ('Ref: ' + booking.reference) : '',
+            'Room: ' + roomNum + (roomMeta ? ' (' + roomMeta + ')' : ''),
+            'Check-in: ' + checkInStr,
+            'Check-out: ' + checkOutStr,
+            total > 0 ? ('Total: ₹' + total.toLocaleString('en-IN')) : '',
+            advance > 0 ? ('Advance Paid: ₹' + advance.toLocaleString('en-IN')) : '',
+            (total > 0 && balance > 0) ? ('Balance Due: ₹' + balance.toLocaleString('en-IN')) : '',
+            'Address: Dharamshala Road, near Bus Stand, Rajgir, Nalanda 803116',
+            'Location: ' + HOTEL_GOOGLE_REVIEW_URL,
+            'We look forward to welcoming you!'
+        ];
+
+    openWhatsAppMessage(guest.phone, lines.filter(Boolean).join('\n'));
+}
+
+function sendCheckoutReminderWhatsApp(bookingId) {
+    const booking = bookingId ? getBookingById(bookingId) : null;
+    if (!booking) {
+        showToast('Booking not found', 'error');
+        return;
+    }
+    const room = getRoomById(booking.roomId);
+    const guest = getPrimaryGuestForBooking(booking);
+    const isHi = (typeof I18n !== 'undefined' && I18n.getLang && I18n.getLang() === 'hi');
+    const roomNum = room ? room.number : '-';
+    const checkOutStr = formatDisplayDate(booking.checkOut) + (booking.checkOutTime ? ', ' + formatTime12(booking.checkOutTime) : '');
+    const balance = getBookingBalance(booking);
+
+    const lines = isHi
+        ? [
+            'नमस्ते' + (guest.name ? (' ' + guest.name + ' जी') : '') + ',',
+            'होटल क्लासिक, राजगीर से यह विनम्र अनुस्मारक है कि आपके कमरे (' + roomNum + ') का चेक-आउट समय ' + checkOutStr + ' है।',
+            balance > 0 ? ('बकाया राशि: ₹' + balance.toLocaleString('en-IN')) : '',
+            'यदि आप अपना प्रवास बढ़ाना चाहते हैं या कोई सहायता चाहिए, तो कृपया रिसेप्शन पर संपर्क करें।',
+            'हमारे साथ ठहरने के लिए धन्यवाद!'
+        ]
+        : [
+            'Hello' + (guest.name ? (' ' + guest.name) : '') + ',',
+            'This is a friendly reminder from Hotel Classic, Rajgir that check-out for Room ' + roomNum + ' is scheduled for ' + checkOutStr + '.',
+            balance > 0 ? ('Balance Due: ₹' + balance.toLocaleString('en-IN')) : '',
+            'If you would like to extend your stay or need assistance, please contact the front desk.',
+            'Thank you for staying with us!'
+        ];
+
+    openWhatsAppMessage(guest.phone, lines.filter(Boolean).join('\n'));
+}
 function showCheckoutWhatsAppToast(bookingId, roomNumber) {
     const container = document.getElementById('toastContainer');
     if (!container) return;
@@ -1129,7 +1216,10 @@ function renderBookings() {
                 <td class="col-actions">
                     ${isCheckedOut
                         ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutThankYouWhatsApp('${b.id}', '${room ? escapeHtml(room.number) : ''}')" title="Send WhatsApp thank-you & Google review link">WhatsApp</button>`
-                        : `<button type="button" class="btn btn-secondary btn-xs" onclick="openExtendStayForBooking('${b.id}')" title="Extend stay">Extend</button>`}
+                        : `${(b.checkOut && b.checkOut <= today)
+                            ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutReminderWhatsApp('${b.id}')" title="Send WhatsApp check-out reminder">Remind</button>`
+                            : `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendBookingConfirmationWhatsApp('${b.id}')" title="Send WhatsApp booking confirmation & location">Confirm</button>`}
+                           <button type="button" class="btn btn-secondary btn-xs" onclick="openExtendStayForBooking('${b.id}')" title="Extend stay">Extend</button>`}
                     <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
                     <button type="button" class="btn-icon btn-icon--danger" onclick="deleteBooking('${b.id}')" title="Delete booking" aria-label="Delete booking">${UI_ICONS.trash}</button>
                 </td>
@@ -4744,6 +4834,7 @@ function renderShiftNotes() {
                     </div>
                 </div>
                 <div class="shift-note-actions">
+                    <button type="button" class="btn btn-whatsapp btn-sm" onclick="sendCheckoutReminderWhatsApp('${escapeHtml(b.id)}')" title="Send WhatsApp check-out reminder">Remind</button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="openExtendStayForBooking('${escapeHtml(b.id)}')">Extend Stay</button>
                     <button type="button" class="btn btn-primary btn-sm" onclick="changeBookingStatus('${escapeHtml(b.id)}', 'Checked-Out')">Check Out</button>
                 </div>
