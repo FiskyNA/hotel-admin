@@ -1347,7 +1347,7 @@ async function saveBooking(event) {
             return;
         }
         if (i === 0 && !String(g.serialNo || '').trim()) {
-            showBookingNotice('Please enter the ID / serial number for the primary guest (' + kind + ').');
+            showBookingNotice('Please enter the serial number for the primary guest (' + kind + ').');
             focusGuestCardField(i, 'serialNo');
             return;
         }
@@ -1849,8 +1849,6 @@ function guestCardHtml(g, index) {
     const title = (kind === 'adult' ? 'Adult ' : 'Child ') + num;
     const isPrimary = index === 0;
     const linked = g.guestId ? getGuestById(g.guestId) : null;
-    const idTypeValue = g.idType || 'Aadhaar';
-    const typeOptions = GUEST_ID_TYPES.map(t => `<option value="${escapeHtml(t)}" ${t === idTypeValue ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
     return `<div class="guest-card" data-index="${index}" data-kind="${kind}">
         <div class="guest-card-head">
             <span class="guest-card-title">${escapeHtml(title)}${isPrimary ? ' <span class="guest-card-role">Primary guest</span>' : ''}</span>
@@ -1879,17 +1877,13 @@ function guestCardHtml(g, index) {
         </div>
         <div class="form-row">
             <div class="form-group">
-                <label>ID Type</label>
-                <select data-gfield="idType" onchange="onGuestCardFieldInput(${index}, this)">${typeOptions}</select>
+                <label>Serial No${isPrimary ? ' *' : ' (optional)'}</label>
+                <input type="text" data-gfield="serialNo" value="${escapeHtml(g.serialNo || '')}" placeholder="e.g. 1, 2, 3" autocomplete="off">
             </div>
             <div class="form-group">
-                <label>ID / Serial No${isPrimary ? ' *' : ' (optional)'}</label>
-                <input type="text" data-gfield="serialNo" value="${escapeHtml(g.serialNo || '')}" placeholder="Government ID or register number" autocomplete="off">
+                <label>Notes (optional)</label>
+                <input type="text" data-gfield="notes" value="${escapeHtml(g.notes || '')}" placeholder="Any note about this guest">
             </div>
-        </div>
-        <div class="form-group">
-            <label>Notes (optional)</label>
-            <input type="text" data-gfield="notes" value="${escapeHtml(g.notes || '')}" placeholder="Any note about this guest">
         </div>
         <div class="guest-card-photos">
             <div class="guest-card-photos-label">Aadhaar / ID photos &amp; signature <span class="label-note">(optional)</span></div>
