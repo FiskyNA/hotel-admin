@@ -4,6 +4,8 @@ let currentGuestSignature = null;
 let lockedImageFlags = { aadharFront: false, aadharBack: false, signature: false };
 let guestDraftBound = false;
 let bookingDraftBound = false;
+let bookingGuestDrafts = []; // Guest cards in the unified booking + guest form
+let currentBookingsView = 'bookings'; // 'bookings' | 'guests' on the merged page
 let currentEditingBookingRoomId = null;
 let currentDetailGuestId = null;
 let currentRoomId = null;
@@ -157,14 +159,18 @@ function shareRoomLoginWhatsApp(overrideRoomNum, overridePin, overridePhone) {
         showToast('No room code yet — tap New code first', 'error');
         return;
     }
-    // Try to find the selected guest's phone number automatically.
+    // Try to find the primary guest's phone number automatically.
     let phone = overridePhone ? String(overridePhone) : '';
     if (!phone) {
-        const checked = document.querySelector('#bookingGuestCheckboxes input[type="checkbox"]:checked');
-        if (checked) {
-            const g = getGuestById(checked.value);
-            if (g && g.phone && !isUndecryptableValue(g.phone)) phone = g.phone;
+        const phoneInputs = document.querySelectorAll('#bookingGuestCards [data-gfield="phone"]');
+        for (const input of phoneInputs) {
+            const val = String(input.value || '').trim();
+            if (val && !isUndecryptableValue(val)) { phone = val; break; }
         }
+    }
+    if (!phone) {
+        const draft = (bookingGuestDrafts || []).find(g => g && g.phone && !isUndecryptableValue(g.phone));
+        if (draft) phone = String(draft.phone);
     }
     let digits = phone.replace(/\D+/g, '');
     if (digits.length === 10) digits = '91' + digits;
@@ -499,8 +505,7 @@ function setupNavigation() {
             if (currentEl) currentEl.textContent = PAGE_LABELS[page] || page;
             closeSidebar();
             if (page === 'dashboard') renderDashboard();
-            if (page === 'guests') renderGuests();
-            if (page === 'bookings') renderBookings();
+            if (page === 'bookings') { renderBookings(); renderGuests(); }
             if (page === 'calendar') renderCalendar();
             if (page === 'requests') loadRequests();
             if (page === 'devices') loadDevices();
@@ -865,18 +870,64 @@ function renderRecentBookings() {
     }).join('');
 }
 
-function renderGuests() {
-    const guests = cachedGuests;
-    const search = document.getElementById('guestSearch').value.toLowerCase();
-    const filtered = guests.filter(g =>
-        g.name.toLowerCase().includes(search) ||
-        g.phone.includes(search) ||
-        (g.serialNo && g.serialNo.toLowerCase().includes(search))
-    );
+function guestSourceLabel(source) {
+    return source === 'online' ? 'Online booking' : 'Walk-in at counter';
+}
 
+function guestSourceBadge(source) {
+    const isOnline = source === 'online';
+    return `<span class="source-badge ${isOnline ? 'online' : 'counter'}">${isOnline ? 'Online' : 'Walk-in'}</span>`;
+}
+
+function bookingGuestMixLine(b) {
+    const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
+    const adults = b.adults !== undefined && b.adults !== null ? Number(b.adults) : gids.length;
+    const children = Number(b.children) || 0;
+    const extraBeds = Number(b.extraBeds) || 0;
+    const parts = [];
+    if (adults > 0) parts.push(adults + ' Adult' + (adults === 1 ? '' : 's'));
+    if (children > 0) parts.push(children + ' Child' + (children === 1 ? '' : 'ren'));
+    if (extraBeds > 0) parts.push(extraBeds + ' extra bed' + (extraBeds === 1 ? '' : 's'));
+    return parts.join(' \u00B7 ');
+}
+
+function updateBookingsViewCounts() {
+    const bookingsCount = document.getElementById('bookingsViewCount');
+    if (bookingsCount) bookingsCount.textContent = String((cachedBookings || []).filter(b => b.status !== 'Checked-Out').length);
+    const guestsCount = document.getElementById('guestsViewCount');
+    if (guestsCount) guestsCount.textContent = String((cachedGuests || []).length);
+}
+
+function switchBookingsView(view) {
+    currentBookingsView = view === 'guests' ? 'guests' : 'bookings';
+    document.querySelectorAll('#bookingsViewTabs .booking-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.view === currentBookingsView);
+    });
+    const listPanel = document.getElementById('bookingsListPanel');
+    const guestPanel = document.getElementById('bookingsGuestsPanel');
+    if (listPanel) listPanel.style.display = currentBookingsView === 'bookings' ? '' : 'none';
+    if (guestPanel) guestPanel.style.display = currentBookingsView === 'guests' ? '' : 'none';
+    if (currentBookingsView === 'guests') renderGuests(); else renderBookings();
+}
+
+function renderGuests() {
     const tbody = document.getElementById('guestsBody');
+    if (!tbody) return;
+    const guests = cachedGuests || [];
+    const searchInput = document.getElementById('guestSearch');
+    const search = (searchInput ? searchInput.value : '').toLowerCase();
+    const filtered = guests.filter(g =>
+        String(g.name || '').toLowerCase().includes(search) ||
+        String(g.phone || '').includes(search) ||
+        (g.serialNo && String(g.serialNo).toLowerCase().includes(search))
+    );
+    updateBookingsViewCounts();
+
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="cell-empty">No guests found</td></tr>';
+        const emptyAction = guests.length > 0
+            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('guestSearch').value='';filterGuests()">Clear search</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" onclick="openGuestModal()">+ Add Guest</button>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="cell-empty"><div class="empty-action"><span>${guests.length > 0 ? 'No guests match your search' : 'No guests yet'}</span>${emptyAction}</div></td></tr>`;
         return;
     }
 
@@ -885,6 +936,7 @@ function renderGuests() {
             <td><span class="clickable-name" onclick="openGuestDetailModal('${g.id}')">${escapeHtml(g.name)}</span></td>
             <td class="cell-mono">${escapeHtml(g.phone)}</td>
             <td class="cell-mono">${escapeHtml(g.serialNo || '-')}</td>
+            <td>${guestSourceBadge(g.source)}</td>
             <td class="col-actions">
                 <button type="button" class="btn-icon" onclick="openGuestModal('${g.id}')" title="Edit guest" aria-label="Edit guest">${UI_ICONS.edit}</button>
                 <button type="button" class="btn-icon btn-icon--danger" onclick="deleteGuest('${g.id}')" title="Delete guest" aria-label="Delete guest">${UI_ICONS.trash}</button>
@@ -915,11 +967,12 @@ function renderBookings() {
         const guestIds = b.guestIds || (b.guestId ? [b.guestId] : []);
         const hasGuest = guestIds.some(gid => {
             const g = guests.find(guest => guest.id === gid);
-            return g && g.name.toLowerCase().includes(search);
+            return g && (String(g.name || '').toLowerCase().includes(search) || String(g.phone || '').includes(search));
         });
         const room = rooms.find(r => r.id === b.roomId);
-        const hasRoom = room && room.number.includes(search);
-        return !search || hasGuest || hasRoom;
+        const hasRoom = room && String(room.number || '').includes(search);
+        const hasRef = String(b.reference || '').toLowerCase().includes(search);
+        return !search || hasGuest || hasRoom || hasRef;
     });
 
     if (currentBookingFilter === 'upcoming') {
@@ -939,8 +992,13 @@ function renderBookings() {
     filtered.sort((a, b) => new Date(b.checkIn) - new Date(a.checkIn));
 
     const tbody = document.getElementById('bookingsBody');
+    updateBookingsViewCounts();
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="cell-empty">No bookings found</td></tr>';
+        const hasAny = bookings.length > 0;
+        const emptyAction = hasAny
+            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('bookingSearch').value='';setBookingFilter('all', document.querySelector('#bookingTabs .booking-tab'))">Show all bookings</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal()">+ New Booking / Check-in</button>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="cell-empty"><div class="empty-action"><span>${hasAny ? 'No bookings match this view' : 'No bookings yet'}</span>${emptyAction}</div></td></tr>`;
         return;
     }
 
@@ -959,10 +1017,15 @@ function renderBookings() {
             : `<select class="booking-status-select" onchange="changeBookingStatus('${b.id}', this.value)">
                 ${statusOptions.map(s => `<option value="${s}" ${s === status ? 'selected' : ''}>${s}</option>`).join('')}
                </select>`;
+        const mixLine = bookingGuestMixLine(b);
         return `
             <tr>
                 <td class="cell-ref">${escapeHtml(b.reference || '-')}</td>
-                <td><div class="guest-tags">${names.map(n => `<span class="guest-tag">${escapeHtml(n)}</span>`).join('')}</div></td>
+                <td>
+                    <div class="guest-tags">${names.map(n => `<span class="guest-tag">${escapeHtml(n)}</span>`).join('')}</div>
+                    ${mixLine ? `<div class="booking-mix-line">${escapeHtml(mixLine)}</div>` : ''}
+                </td>
+                <td>${guestSourceBadge(b.source)}</td>
                 <td class="cell-mono">${room ? escapeHtml(room.number) : '-'}</td>
                 <td class="cell-date">${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
                 <td class="cell-date">${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
@@ -1062,6 +1125,8 @@ function openGuestModal(id) {
     const notice = document.getElementById('guestLockedNotice');
 
     form.reset();
+    const counterRadio = document.querySelector('input[name="guestSource"][value="counter"]');
+    if (counterRadio) counterRadio.checked = true;
     document.getElementById('guestId').value = '';
     currentGuestAadharFront = null;
     currentGuestAadharBack = null;
@@ -1084,6 +1149,8 @@ function openGuestModal(id) {
             document.getElementById('guestEmail').value = guest.email || '';
             document.getElementById('guestSerialNo').value = guest.serialNo || '';
             document.getElementById('guestNotes').value = guest.notes || '';
+            const guestSrc = guest.source === 'online' ? 'online' : 'counter';
+            document.querySelectorAll('input[name="guestSource"]').forEach(r => { r.checked = (r.value === guestSrc); });
 
             lockedImageFlags = {
                 aadharFront: Boolean(guest.aadharFrontLocked),
@@ -1185,6 +1252,7 @@ async function saveGuest(event) {
             phone: document.getElementById('guestPhone').value.trim(),
             email: document.getElementById('guestEmail').value.trim(),
             serialNo: document.getElementById('guestSerialNo').value.trim(),
+            source: (document.querySelector('input[name="guestSource"]:checked') || {}).value === 'online' ? 'online' : 'counter',
             aadharFront: currentGuestAadharFront,
             aadharBack: currentGuestAadharBack,
             signature: currentGuestSignature,
@@ -1247,6 +1315,7 @@ async function saveBooking(event) {
     event.preventDefault();
     if (isSaving) return;
     showBookingNotice('');
+    syncGuestCardsFromDom();
 
     const isEdit = Boolean(document.getElementById('bookingId').value);
     const id = document.getElementById('bookingId').value || generateId();
@@ -1254,14 +1323,36 @@ async function saveBooking(event) {
     const roomId = document.getElementById('bookingRoom').value;
     const checkIn = document.getElementById('bookingCheckIn').value;
     const checkOut = document.getElementById('bookingCheckOut').value;
-    const guestIds = getSelectedGuestIds();
+    const source = getBookingSource();
+    const adults = Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1);
+    const children = Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0);
+    const totalGuests = adults + children;
 
-    if (guestIds.length === 0) {
-        showBookingNotice('Please select at least one guest for this booking.');
-        return;
+    if (bookingGuestDrafts.length !== totalGuests) {
+        onGuestCountChange();
+    }
+    // Validate each guest card.
+    for (let i = 0; i < bookingGuestDrafts.length; i++) {
+        const g = bookingGuestDrafts[i];
+        const kind = i < adults ? 'Adult ' + (i + 1) : 'Child ' + (i - adults + 1);
+        if (!String(g.name || '').trim()) {
+            showBookingNotice('Please enter the full name for ' + kind + '.');
+            focusGuestCardField(i, 'name');
+            return;
+        }
+        if (i === 0 && !String(g.phone || '').trim()) {
+            showBookingNotice('Please enter the phone number for the primary guest (' + kind + ').');
+            focusGuestCardField(i, 'phone');
+            return;
+        }
+        if (i === 0 && !String(g.serialNo || '').trim()) {
+            showBookingNotice('Please enter the ID / serial number for the primary guest (' + kind + ').');
+            focusGuestCardField(i, 'serialNo');
+            return;
+        }
     }
     if (!roomId) {
-        showBookingNotice('Please select a room.');
+        showBookingNotice('Please select a room that is free for these dates.');
         return;
     }
     if (!checkIn || !checkOut || checkOut <= checkIn) {
@@ -1270,6 +1361,8 @@ async function saveBooking(event) {
     }
 
     isSaving = true;
+    const btn = document.getElementById('bookingSubmitBtn');
+    if (btn) btn.disabled = true;
     try {
         const availability = await isRoomAvailable(roomId, checkIn, checkOut, isEdit ? id : null);
         if (!availability.available) {
@@ -1282,14 +1375,51 @@ async function saveBooking(event) {
             return;
         }
 
+        // Save every guest card: linked profiles are updated in place, new guests created.
+        const guestIds = [];
+        for (const g of bookingGuestDrafts) {
+            const existingGuest = g.guestId ? getGuestById(g.guestId) : null;
+            const guestId = (existingGuest && existingGuest.id) || generateId();
+            const ageVal = String(g.age || '').trim();
+            const guest = {
+                id: guestId,
+                name: String(g.name || '').trim(),
+                phone: String(g.phone || '').trim(),
+                email: String(g.email || '').trim(),
+                idType: g.idType || 'Aadhaar',
+                age: ageVal === '' ? '' : (Number(ageVal) >= 0 ? Number(ageVal) : ageVal),
+                serialNo: String(g.serialNo || '').trim(),
+                source: (existingGuest && existingGuest.source) || source,
+                aadharFront: g.aadharFront !== undefined ? g.aadharFront : ((existingGuest && existingGuest.aadharFront) || null),
+                aadharBack: g.aadharBack !== undefined ? g.aadharBack : ((existingGuest && existingGuest.aadharBack) || null),
+                signature: g.signature !== undefined ? g.signature : ((existingGuest && existingGuest.signature) || null),
+                notes: String(g.notes || '').trim(),
+                activeRoomEmail: (existingGuest && existingGuest.activeRoomEmail) || '',
+                createdAt: (existingGuest && existingGuest.createdAt) || new Date().toISOString()
+            };
+            if ((g.aadharFrontLocked || (existingGuest && existingGuest.aadharFrontLocked)) && !guest.aadharFront) guest.aadharFrontLocked = true;
+            if ((g.aadharBackLocked || (existingGuest && existingGuest.aadharBackLocked)) && !guest.aadharBack) guest.aadharBackLocked = true;
+            if ((g.signatureLocked || (existingGuest && existingGuest.signatureLocked)) && !guest.signature) guest.signatureLocked = true;
+            await saveGuestData(guest);
+            guestIds.push(guestId);
+        }
+
         const oldGuestIds = existingBooking ? (existingBooking.guestIds || (existingBooking.guestId ? [existingBooking.guestId] : [])) : [];
         const existingPin = (existingBooking && existingBooking.roomPin) || '';
         const enteredPin = (document.getElementById('bookingRoomPin').value || '').trim();
+        const extraBeds = getExtraBedCount();
+        const extraBedRate = extraBeds > 0 ? getExtraBedRate() : 0;
+        const statusSel = document.getElementById('bookingStatusSelect');
+        const status = (statusSel && statusSel.value) || (source === 'counter' ? 'Checked-In' : 'Confirmed');
         const booking = {
             id: id,
             reference: (existingBooking && existingBooking.reference) || nextBookingReference(),
-            // Keep the booking's status when editing; new bookings default to Confirmed
-            status: (existingBooking && existingBooking.status) || 'Confirmed',
+            status: status,
+            source: source,
+            adults: adults,
+            children: children,
+            extraBeds: extraBeds,
+            extraBedRate: extraBedRate,
             guestIds: guestIds,
             roomId: roomId,
             checkIn: checkIn,
@@ -1299,7 +1429,7 @@ async function saveBooking(event) {
             pricePerNight: Math.max(0, parseFloat(document.getElementById('bookingPrice').value) || 0),
             totalPrice: Math.max(0, parseFloat(document.getElementById('bookingTotal').value) || 0),
             advancePaid: Math.max(0, parseFloat(document.getElementById('bookingAdvance').value) || 0),
-            // Per-booking guest portal code (6 digits) — kept on edit, generated if missing.
+            notes: String(document.getElementById('bookingNotes').value || '').trim(),
             roomPin: enteredPin || existingPin || generateRoomPin(),
             createdAt: (existingBooking && existingBooking.createdAt) || new Date().toISOString()
         };
@@ -1309,29 +1439,43 @@ async function saveBooking(event) {
         const roomLabel = bookedRoom ? ('Room ' + bookedRoom.number) : '';
         const pinChanged = isEdit && existingPin && booking.roomPin !== existingPin;
         if (pinChanged && bookedRoom && bookedRoom.number) {
-            // Kick out anyone still logged in with the old room code.
             await Security.revokeSessionsForUser('room' + bookedRoom.number, 'pin_reset');
             logActivity('PIN Reset', (booking.reference || id) + ' · ' + roomLabel + ' · old guest sessions revoked');
         }
-        logActivity(isEdit ? 'Edited Booking' : 'Added Booking', (booking.reference || id) + (roomLabel ? (' · ' + roomLabel) : ''));
+        const sourceTag = source === 'online' ? 'Online booking' : 'Walk-in at counter';
+        logActivity(
+            isEdit ? 'Edited Booking' : 'Added Booking',
+            (booking.reference || id) +
+                (roomLabel ? (' · ' + roomLabel) : '') +
+                ' · ' + sourceTag +
+                ' · ' + adults + 'A' + (children ? '+' + children + 'C' : '') +
+                (extraBeds ? (' · ' + extraBeds + ' extra bed' + (extraBeds === 1 ? '' : 's')) : '')
+        );
         await updateRoomStatusesFromBookings();
-        await syncGuestActiveRoomEmails(oldGuestIds.concat(guestIds));
+        const allGuestIds = oldGuestIds.concat(guestIds);
+        await syncGuestActiveRoomEmails(Array.from(new Set(allGuestIds)));
         clearDraft('booking');
         if (bookedRoom && (!isEdit || !existingPin || pinChanged)) {
-            // Show the guest portal code long enough for staff to note it / tell the guest.
-            showToast((isEdit ? 'Booking updated' : 'Booking added') + ' · Guest login: room' + bookedRoom.number + ' / code ' + booking.roomPin, 'success', 8000);
+            showToast(
+                (isEdit ? 'Booking updated' : (source === 'counter' ? 'Checked in' : 'Booking added')) +
+                ' · Guest login: room' + bookedRoom.number + ' / code ' + booking.roomPin,
+                'success', 8000
+            );
         } else {
-            showToast(isEdit ? 'Booking updated' : 'Booking added');
+            showToast(isEdit ? 'Booking updated' : (source === 'counter' ? 'Guest checked in' : 'Online booking saved'));
         }
         closeBookingModal();
         renderRoomGrid();
         renderBookings();
+        renderGuests();
         renderDashboard();
+        if (typeof renderCalendar === 'function') renderCalendar();
     } catch (err) {
         console.error('Save booking error:', err);
         showToast('Could not save booking', 'error');
     } finally {
         isSaving = false;
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -1451,6 +1595,10 @@ function openGuestDetailModal(id) {
             <div class="guest-detail-value">${escapeHtml(guest.serialNo || '-')}</div>
         </div>
         <div class="guest-detail-row">
+            <div class="guest-detail-label">Guest Source</div>
+            <div class="guest-detail-value">${guestSourceBadge(guest.source)} <span>${escapeHtml(guestSourceLabel(guest.source))}</span></div>
+        </div>
+        <div class="guest-detail-row">
             <div class="guest-detail-label">Notes</div>
             <div class="guest-detail-value">${escapeHtml(guest.notes || '-')}</div>
         </div>
@@ -1557,202 +1705,349 @@ function printGuestId() {
     window.print();
 }
 
-async function openBookingModal(id) {
-    const modal = document.getElementById('bookingModal');
-    const title = document.getElementById('bookingModalTitle');
-    const form = document.getElementById('bookingForm');
+/* ============================================================================
+   Unified Booking + Guest form (source, adults/children, guest cards, room)
+   ============================================================================ */
 
-    form.reset();
-    showBookingNotice('');
-    currentEditingBookingRoomId = null;
-    document.getElementById('bookingId').value = '';
-    document.getElementById('bookingPrice').value = '';
-    document.getElementById('bookingTotal').value = '';
-    document.getElementById('bookingAdvance').value = '';
-    document.getElementById('bookingGuestSearch').value = '';
-    document.getElementById('bookingGuestFilter').value = 'never-booked';
-    document.getElementById('autoTotal').checked = true;
-    document.getElementById('bookingTotal').readOnly = true;
-    const codeBox = document.getElementById('bookingRoomCodeBox');
-    if (codeBox) codeBox.style.display = 'none';
-    const pinHidden = document.getElementById('bookingRoomPin');
-    if (pinHidden) pinHidden.value = '';
-    currentRoomFilter = 'all';
-    document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
-    document.querySelector('#roomFilterChips .chip').classList.add('active');
+const GUEST_ID_TYPES = ['Aadhaar', 'Driving Licence', 'Passport', 'Voter ID', 'Other'];
 
-    populateGuestCheckboxes([]);
-    populateRoomDropdown();
+function addDaysToIso(iso, days) {
+    const d = new Date(iso + 'T00:00:00');
+    if (isNaN(d.getTime())) return iso;
+    d.setDate(d.getDate() + days);
+    return toIsoDate(d);
+}
 
-    if (id) {
-        const booking = getBookingById(id);
-        if (booking) {
-            title.textContent = 'Edit Booking';
-            document.getElementById('bookingId').value = booking.id;
-            currentEditingBookingRoomId = booking.roomId;
-            const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
-            document.getElementById('bookingGuestFilter').value = 'all';
-            populateGuestCheckboxes(guestIds);
-            populateRoomDropdown(booking.roomId);
-            document.getElementById('bookingRoom').value = booking.roomId;
-            renderBookingRoomCode(bookingRoomNumber(booking), booking.roomPin || '');
-            document.getElementById('bookingCheckIn').value = booking.checkIn;
-            document.getElementById('bookingCheckOut').value = booking.checkOut;
-            document.getElementById('bookingCheckInTime').value = booking.checkInTime || '14:00';
-            document.getElementById('bookingCheckOutTime').value = booking.checkOutTime || '11:00';
-            document.getElementById('bookingPrice').value = booking.pricePerNight || '';
-            document.getElementById('bookingTotal').value = booking.totalPrice || '';
-            document.getElementById('bookingAdvance').value = booking.advancePaid || '';
-            const nights = calculateNights(booking.checkIn, booking.checkOut);
-            const expected = (Number(booking.pricePerNight) || 0) * Math.max(0, nights);
-            if (booking.totalPrice && expected > 0 && Number(booking.totalPrice) !== expected) {
-                document.getElementById('autoTotal').checked = false;
-                document.getElementById('bookingTotal').readOnly = false;
-            }
-        }
-    } else {
-        title.textContent = 'Add Booking';
-        const draft = loadDraft('booking');
-        if (draft) {
-            document.getElementById('bookingRoom').value = draft.roomId || '';
-            document.getElementById('bookingCheckIn').value = draft.checkIn || '';
-            document.getElementById('bookingCheckOut').value = draft.checkOut || '';
-            document.getElementById('bookingCheckInTime').value = draft.checkInTime || '14:00';
-            document.getElementById('bookingCheckOutTime').value = draft.checkOutTime || '11:00';
-            document.getElementById('bookingPrice').value = draft.pricePerNight || '';
-            document.getElementById('bookingTotal').value = draft.totalPrice || '';
-            document.getElementById('bookingAdvance').value = draft.advancePaid || '';
-            if (draft.guestIds) populateGuestCheckboxes(draft.guestIds);
-        }
+function makeEmptyGuestDraft() {
+    return {
+        guestId: '', name: '', age: '', phone: '', email: '', idType: 'Aadhaar',
+        serialNo: '', notes: '',
+        aadharFront: null, aadharBack: null, signature: null,
+        aadharFrontLocked: false, aadharBackLocked: false, signatureLocked: false
+    };
+}
+
+function guestDraftFromGuest(g) {
+    if (!g) return makeEmptyGuestDraft();
+    return {
+        guestId: g.id || '',
+        name: g.name || '',
+        age: (g.age !== undefined && g.age !== null) ? String(g.age) : '',
+        phone: g.phone || '',
+        email: g.email || '',
+        idType: g.idType || 'Aadhaar',
+        serialNo: g.serialNo || '',
+        notes: g.notes || '',
+        aadharFront: g.aadharFront || null,
+        aadharBack: g.aadharBack || null,
+        signature: g.signature || null,
+        aadharFrontLocked: Boolean(g.aadharFrontLocked),
+        aadharBackLocked: Boolean(g.aadharBackLocked),
+        signatureLocked: Boolean(g.signatureLocked)
+    };
+}
+
+function getBookingSource() {
+    const checked = document.querySelector('#bookingSourceToggle input[name="bookingSource"]:checked');
+    return checked && checked.value === 'online' ? 'online' : 'counter';
+}
+
+function setBookingSource(source) {
+    const val = source === 'online' ? 'online' : 'counter';
+    document.querySelectorAll('#bookingSourceToggle input[name="bookingSource"]').forEach(r => {
+        r.checked = (r.value === val);
+    });
+    updateBookingSourceUI();
+}
+
+function updateBookingSourceUI() {
+    const source = getBookingSource();
+    const hint = document.getElementById('bookingSourceHint');
+    if (hint) {
+        hint.textContent = source === 'online'
+            ? 'Online booking: saved as Confirmed for now. Check the guest in when they arrive.'
+            : 'Walk-in at counter (offline booking): the room is marked occupied and the stay starts right away.';
     }
+    const btn = document.getElementById('bookingSubmitBtn');
+    if (btn) {
+        const editing = Boolean(document.getElementById('bookingId').value);
+        btn.textContent = source === 'counter'
+            ? (editing ? 'Save & Check In' : 'Check In & Save Booking')
+            : (editing ? 'Save Booking' : 'Save Online Booking');
+    }
+}
 
-    modal.classList.add('active');
+function onBookingSourceChange() {
+    const source = getBookingSource();
+    const statusSel = document.getElementById('bookingStatusSelect');
+    if (statusSel && statusSel.value !== 'Checked-Out') {
+        statusSel.value = source === 'counter' ? 'Checked-In' : 'Confirmed';
+    }
+    updateBookingSourceUI();
+}
 
-    if (!bookingDraftBound) {
-        bookingDraftBound = true;
-        const bookingDraftFields = ['bookingRoom', 'bookingCheckIn', 'bookingCheckOut', 'bookingCheckInTime', 'bookingCheckOutTime', 'bookingPrice', 'bookingTotal', 'bookingAdvance'];
-        bookingDraftFields.forEach(f => {
-            document.getElementById(f).addEventListener('input', () => {
-                debounceDraft('booking', () => {
-                    const d = {};
-                    bookingDraftFields.forEach(k => d[k] = document.getElementById(k).value);
-                    d.guestIds = getSelectedGuestIds();
-                    return d;
-                });
-            });
+function getGuestCardKind(index) {
+    const adultsEl = document.getElementById('bookingAdults');
+    const adults = Math.max(1, parseInt(adultsEl ? adultsEl.value : '1', 10) || 1);
+    return index < adults ? 'adult' : 'child';
+}
+
+function syncGuestCardsFromDom() {
+    document.querySelectorAll('#bookingGuestCards .guest-card').forEach(card => {
+        const idx = parseInt(card.dataset.index, 10);
+        if (!bookingGuestDrafts[idx]) return;
+        card.querySelectorAll('[data-gfield]').forEach(el => {
+            const field = el.dataset.gfield;
+            if (!field || field === 'hint') return;
+            bookingGuestDrafts[idx][field] = el.value;
         });
+    });
+}
+
+function onGuestCardFieldInput(index, el) {
+    const draft = bookingGuestDrafts[index];
+    if (!draft || !el) return;
+    const field = el.dataset.gfield;
+    if (field) draft[field] = el.value;
+}
+
+function onGuestCountChange() {
+    syncGuestCardsFromDom();
+    const adults = Math.max(1, parseInt(document.getElementById('bookingAdults').value, 10) || 1);
+    const children = Math.max(0, parseInt(document.getElementById('bookingChildren').value, 10) || 0);
+    const total = adults + children;
+    while (bookingGuestDrafts.length < total) bookingGuestDrafts.push(makeEmptyGuestDraft());
+    if (bookingGuestDrafts.length > total) bookingGuestDrafts.length = total;
+    renderGuestCards();
+}
+
+function guestCardPhotoTile(g, index, field, label) {
+    const safe = safeImg(g[field]);
+    const locked = Boolean(g[field + 'Locked']) && !g[field];
+    const inputId = 'gc-' + index + '-' + field;
+    const note = locked ? 'Encrypted — upload to replace' : (safe ? 'Uploaded' : 'Not uploaded');
+    return `<div class="guest-photo-tile">
+        <input type="file" id="${inputId}" accept="image/*" style="display:none" onchange="handleGuestCardUpload(${index}, '${field}', event)">
+        <button type="button" class="guest-photo-btn" onclick="document.getElementById('${inputId}').click()">
+            ${safe ? `<img src="${escapeHtml(safe)}" alt="${escapeHtml(label)} preview">` : ''}
+            <span>${escapeHtml(label)}</span>
+        </button>
+        <div class="guest-photo-note" id="gcnote-${index}-${field}">${note}</div>
+    </div>`;
+}
+
+function guestCardHtml(g, index) {
+    const kind = getGuestCardKind(index);
+    const adultsEl = document.getElementById('bookingAdults');
+    const adults = Math.max(1, parseInt(adultsEl ? adultsEl.value : '1', 10) || 1);
+    const num = kind === 'adult' ? index + 1 : index - adults + 1;
+    const title = (kind === 'adult' ? 'Adult ' : 'Child ') + num;
+    const isPrimary = index === 0;
+    const linked = g.guestId ? getGuestById(g.guestId) : null;
+    const idTypeValue = g.idType || 'Aadhaar';
+    const typeOptions = GUEST_ID_TYPES.map(t => `<option value="${escapeHtml(t)}" ${t === idTypeValue ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
+    return `<div class="guest-card" data-index="${index}" data-kind="${kind}">
+        <div class="guest-card-head">
+            <span class="guest-card-title">${escapeHtml(title)}${isPrimary ? ' <span class="guest-card-role">Primary guest</span>' : ''}</span>
+            ${linked ? `<span class="guest-linked-pill">Linked: ${escapeHtml(linked.name || 'saved profile')}</span>` : ''}
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Full Name *</label>
+                <input type="text" data-gfield="name" value="${escapeHtml(g.name || '')}" placeholder="${kind === 'child' ? 'Child full name' : 'Guest full name'}" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>${kind === 'child' ? 'Age' : 'Age (optional)'}</label>
+                <input type="number" data-gfield="age" min="0" max="120" value="${escapeHtml(g.age || '')}" placeholder="${kind === 'child' ? 'e.g. 8' : 'Optional'}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Phone${isPrimary ? ' *' : ' (optional)'}</label>
+                <input type="tel" data-gfield="phone" value="${escapeHtml(g.phone || '')}" placeholder="Phone number" autocomplete="off" oninput="onGuestCardPhoneInput(${index}, this)">
+                <div class="returning-guest-hint" id="guestCardHint-${index}" style="display:none;"></div>
+            </div>
+            <div class="form-group">
+                <label>Email (optional)</label>
+                <input type="email" data-gfield="email" value="${escapeHtml(g.email || '')}" placeholder="Optional">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>ID Type</label>
+                <select data-gfield="idType" onchange="onGuestCardFieldInput(${index}, this)">${typeOptions}</select>
+            </div>
+            <div class="form-group">
+                <label>ID / Serial No${isPrimary ? ' *' : ' (optional)'}</label>
+                <input type="text" data-gfield="serialNo" value="${escapeHtml(g.serialNo || '')}" placeholder="Government ID or register number" autocomplete="off">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Notes (optional)</label>
+            <input type="text" data-gfield="notes" value="${escapeHtml(g.notes || '')}" placeholder="Any note about this guest">
+        </div>
+        <details class="guest-card-photos">
+            <summary>ID photos &amp; signature <span class="label-note">(optional)</span></summary>
+            <div class="guest-photo-grid">
+                ${guestCardPhotoTile(g, index, 'aadharFront', 'ID front')}
+                ${guestCardPhotoTile(g, index, 'aadharBack', 'ID back')}
+                ${guestCardPhotoTile(g, index, 'signature', 'Signature')}
+            </div>
+        </details>
+    </div>`;
+}
+
+function renderGuestCards() {
+    const container = document.getElementById('bookingGuestCards');
+    if (!container) return;
+    if (!bookingGuestDrafts.length) bookingGuestDrafts = [makeEmptyGuestDraft()];
+    container.innerHTML = bookingGuestDrafts.map((g, i) => guestCardHtml(g, i)).join('');
+}
+
+function focusGuestCardField(index, field) {
+    const card = document.querySelector('#bookingGuestCards .guest-card[data-index="' + index + '"]');
+    if (!card) return;
+    const input = card.querySelector('[data-gfield="' + field + '"]');
+    if (input) {
+        input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        input.focus({ preventScroll: true });
     }
 }
 
-function closeBookingModal() {
-    document.getElementById('bookingModal').classList.remove('active');
-    currentEditingBookingRoomId = null;
+function findReturningGuestByPhone(phone) {
+    const rawDigits = String(phone || '').replace(/\D+/g, '');
+    if (rawDigits.length < 7) return null;
+    const tail = rawDigits.slice(-10);
+    return (cachedGuests || []).find(g => {
+        if (!g.phone || isUndecryptableValue(g.phone)) return false;
+        const gDigits = String(g.phone).replace(/\D+/g, '');
+        return gDigits.length >= 7 && (gDigits === rawDigits || gDigits.slice(-10) === tail);
+    }) || null;
 }
 
-function populateGuestCheckboxes(selectedIds) {
-    const container = document.getElementById('bookingGuestCheckboxes');
-    const selected = Array.isArray(selectedIds) ? selectedIds : getSelectedGuestIds();
-    const searchInput = document.getElementById('bookingGuestSearch');
-    const filterSelect = document.getElementById('bookingGuestFilter');
-    const search = searchInput ? searchInput.value.toLowerCase() : '';
-    const filter = filterSelect ? filterSelect.value : 'never-booked';
-
-    const guestIdsWithBookings = new Set();
-    cachedBookings.forEach(b => {
+function onGuestCardPhoneInput(index, input) {
+    const draft = bookingGuestDrafts[index];
+    if (!draft) return;
+    draft.phone = input.value;
+    const hint = document.getElementById('guestCardHint-' + index);
+    if (!hint) return;
+    const match = findReturningGuestByPhone(input.value);
+    if (!match || match.id === draft.guestId) {
+        hint.style.display = 'none';
+        hint.innerHTML = '';
+        return;
+    }
+    const stays = (cachedBookings || []).filter(b => {
+        if (b.status === 'Cancelled') return false;
         const ids = b.guestIds || (b.guestId ? [b.guestId] : []);
-        ids.forEach(id => guestIdsWithBookings.add(id));
-    });
+        return ids.includes(match.id);
+    }).length;
+    hint.innerHTML = `<span>Returning guest: <strong>${escapeHtml(match.name || 'Guest')}</strong> (${stays} ${stays === 1 ? 'stay' : 'stays'})</span>
+        <button type="button" class="btn btn-secondary btn-xs" onclick="applyReturningGuestToCard(${index}, '${escapeHtml(match.id)}')">Use saved profile</button>`;
+    hint.style.display = 'flex';
+}
 
-    const filtered = cachedGuests.filter(g => {
-        const name = (g.name || '').toLowerCase();
-        const phone = String(g.phone || '');
-        const matchesSearch = name.includes(search) || phone.includes(search);
-        if (!matchesSearch) return false;
-        if (filter === 'never-booked') return !guestIdsWithBookings.has(g.id) || selected.includes(g.id);
-        return true;
-    });
+function applyReturningGuestToCard(index, guestId) {
+    const guest = getGuestById(guestId);
+    if (!guest) return;
+    syncGuestCardsFromDom();
+    bookingGuestDrafts[index] = guestDraftFromGuest(guest);
+    renderGuestCards();
+    showToast('Returning guest profile loaded — update anything that changed', 'success', 3000);
+}
 
-    container.innerHTML = filtered.map(g => `
-        <label class="guest-checkbox">
-            <input type="checkbox" value="${escapeHtml(g.id)}" ${selected.includes(g.id) ? 'checked' : ''}>
-            <span>${escapeHtml(g.name)}</span>
-        </label>
-    `).join('');
-
-    if (filtered.length === 0) {
-        container.innerHTML = '<div style="padding:12px;text-align:center;color:var(--text-secondary);font-size:13px;">No guests found</div>';
+async function handleGuestCardUpload(index, field, event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+        const compressed = field === 'signature'
+            ? await compressImageFile(file, 960, 0.75, 180000)
+            : await compressImageFile(file, 1024, 0.72, 250000);
+        syncGuestCardsFromDom();
+        const draft = bookingGuestDrafts[index];
+        if (!draft) return;
+        draft[field] = compressed;
+        draft[field + 'Locked'] = false;
+        renderGuestCards();
+    } catch (err) {
+        console.warn('Guest card image error', err);
+        showToast(err.message || 'Could not process image', 'error');
+        event.target.value = '';
     }
 }
 
-function getSelectedGuestIds() {
-    return Array.from(document.querySelectorAll('#bookingGuestCheckboxes input:checked')).map(cb => cb.value);
+function getExtraBedCount() {
+    const sel = document.getElementById('bookingExtraBed');
+    if (!sel || sel.value !== 'yes') return 0;
+    const countEl = document.getElementById('bookingExtraBedCount');
+    const count = parseInt(countEl ? countEl.value : '1', 10) || 1;
+    return Math.max(1, Math.min(4, count));
 }
 
-let currentRoomFilter = 'all';
-
-function filterRooms(type, btn) {
-    currentRoomFilter = type;
-    document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    const currentVal = document.getElementById('bookingRoom').value;
-    populateRoomDropdown(currentEditingBookingRoomId);
-    if (currentVal) document.getElementById('bookingRoom').value = currentVal;
+function getExtraBedRate() {
+    const el = document.getElementById('bookingExtraBedRate');
+    return Math.max(0, parseFloat(el ? el.value : '') || 0);
 }
 
-function populateRoomDropdown(includeRoomId) {
-    const select = document.getElementById('bookingRoom');
-    const rooms = cachedRooms.filter(r => r.status === 'available' || (includeRoomId && r.id === includeRoomId));
-    const filter = currentRoomFilter;
-
-    const filtered = rooms.filter(r => {
-        if (includeRoomId && r.id === includeRoomId) return true;
-        if (filter === 'all') return true;
-        if (filter === 'AC') return r.type === 'AC';
-        if (filter === 'Non-AC') return r.type === 'Non-AC';
-        if (filter === 'Single') return r.bedType === 'Single';
-        if (filter === 'Double') return r.bedType === 'Double';
-        return true;
-    }).sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
-
-    select.innerHTML = '<option value="">Select Room</option>' +
-        filtered.map(r => {
-            const label = `${r.number} - ${r.type} ${r.bedType}`;
-            return `<option value="${escapeHtml(r.id)}">${escapeHtml(label)}</option>`;
-        }).join('');
+function updateExtraBedUI() {
+    const sel = document.getElementById('bookingExtraBed');
+    const wrap = document.getElementById('extraBedFields');
+    if (wrap) wrap.style.display = (sel && sel.value === 'yes') ? 'grid' : 'none';
 }
 
-function updateBookingPrice() {
-    // Room rates change through the day, so rooms carry no price. Staff type the
-    // nightly rate manually on each booking. Refresh the guest-login code box
-    // for the chosen room (keeping an existing code while editing).
-    const roomId = document.getElementById('bookingRoom').value;
-    const room = roomId ? getRoomById(roomId) : null;
-    const box = document.getElementById('bookingRoomCodeBox');
-    const hidden = document.getElementById('bookingRoomPin');
-    if (box) {
-        if (room) {
-            const pin = (hidden && hidden.value) ? hidden.value : generateRoomPin();
-            renderBookingRoomCode(String(room.number || ''), pin);
-        } else {
-            box.style.display = 'none';
-        }
-    }
+function onExtraBedChange() {
+    updateExtraBedUI();
     calculateTotal();
 }
 
+function computeAutoTotal() {
+    const pricePerNight = Math.max(0, parseFloat((document.getElementById('bookingPrice') || {}).value) || 0);
+    const checkIn = (document.getElementById('bookingCheckIn') || {}).value || '';
+    const checkOut = (document.getElementById('bookingCheckOut') || {}).value || '';
+    if (!checkIn || !checkOut || checkOut <= checkIn) return 0;
+    const nights = calculateNights(checkIn, checkOut);
+    if (nights <= 0) return 0;
+    const beds = getExtraBedCount();
+    const bedRate = getExtraBedRate();
+    return (pricePerNight * nights) + (beds * bedRate * nights);
+}
+
+function updateBookingBreakdown() {
+    const el = document.getElementById('bookingBreakdown');
+    if (!el) return;
+    const checkIn = (document.getElementById('bookingCheckIn') || {}).value || '';
+    const checkOut = (document.getElementById('bookingCheckOut') || {}).value || '';
+    const pricePerNight = Math.max(0, parseFloat((document.getElementById('bookingPrice') || {}).value) || 0);
+    const nights = (checkIn && checkOut && checkOut > checkIn) ? calculateNights(checkIn, checkOut) : 0;
+    const beds = getExtraBedCount();
+    const bedRate = getExtraBedRate();
+    if (nights <= 0) { el.textContent = ''; return; }
+    const parts = [];
+    if (pricePerNight > 0) parts.push(nights + ' night' + (nights === 1 ? '' : 's') + ' \u00D7 \u20B9' + pricePerNight.toLocaleString('en-IN'));
+    if (beds > 0) parts.push(beds + ' extra bed' + (beds === 1 ? '' : 's') + (bedRate > 0 ? ' \u00D7 \u20B9' + bedRate.toLocaleString('en-IN') + ' \u00D7 ' + nights + ' night' + (nights === 1 ? '' : 's') : ' (no charge)'));
+    const total = (pricePerNight * nights) + (beds * bedRate * nights);
+    el.textContent = parts.length
+        ? (parts.join(' + ') + ' \u2192 Total \u20B9' + total.toLocaleString('en-IN'))
+        : ('Stay: ' + nights + ' night' + (nights === 1 ? '' : 's') + ' \u2014 enter a rate to auto-calculate');
+}
+
 function calculateTotal() {
+    updateBookingBreakdown();
     const autoCheck = document.getElementById('autoTotal');
     if (!autoCheck || !autoCheck.checked) return;
+    const totalInput = document.getElementById('bookingTotal');
+    if (!totalInput) return;
 
     const pricePerNight = parseFloat(document.getElementById('bookingPrice').value) || 0;
     const checkIn = document.getElementById('bookingCheckIn').value;
     const checkOut = document.getElementById('bookingCheckOut').value;
+    const beds = getExtraBedCount();
+    const bedRate = getExtraBedRate();
 
-    if (pricePerNight > 0 && checkIn && checkOut) {
-        const nights = calculateNights(checkIn, checkOut);
-        if (nights > 0) {
-            document.getElementById('bookingTotal').value = pricePerNight * nights;
-        }
+    if (checkIn && checkOut && checkOut > checkIn && (pricePerNight > 0 || (beds > 0 && bedRate > 0))) {
+        totalInput.value = computeAutoTotal();
+    } else if (pricePerNight <= 0 && !(beds > 0 && bedRate > 0)) {
+        totalInput.value = '';
     }
 }
 
@@ -1773,6 +2068,336 @@ function onTotalManualEdit() {
         autoCheck.checked = false;
         toggleAutoTotal();
     }
+    updateBookingBreakdown();
+}
+
+let currentRoomFilter = 'all';
+
+function filterRooms(type, btn) {
+    currentRoomFilter = type;
+    document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    const prev = document.getElementById('bookingRoom').value;
+    populateRoomDropdown(currentEditingBookingRoomId);
+    const sel = document.getElementById('bookingRoom');
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+    updateBookingRoomHint();
+}
+
+function isRoomFreeForDates(room, checkIn, checkOut, excludeBookingId, includeRoomId) {
+    if (!room) return false;
+    if (includeRoomId && room.id === includeRoomId) {
+        return !roomHasBookingConflict(room.id, checkIn, checkOut, excludeBookingId);
+    }
+    if (room.status === 'cleaning' || room.status === 'maintenance') return false;
+    if (room.status === 'occupied' && (!checkIn || checkIn <= getToday())) return false;
+    return !roomHasBookingConflict(room.id, checkIn, checkOut, excludeBookingId);
+}
+
+function populateRoomDropdown(includeRoomId) {
+    const select = document.getElementById('bookingRoom');
+    if (!select) return;
+    const previous = select.value;
+    const checkIn = (document.getElementById('bookingCheckIn') || {}).value || '';
+    const checkOut = (document.getElementById('bookingCheckOut') || {}).value || '';
+    const excludeBookingId = (document.getElementById('bookingId') || {}).value || null;
+    const includeId = includeRoomId || currentEditingBookingRoomId || '';
+    const filter = currentRoomFilter;
+
+    const rooms = (cachedRooms || []).filter(r => {
+        if (!isRoomFreeForDates(r, checkIn, checkOut, excludeBookingId, includeId)) return false;
+        if (includeId && r.id === includeId) return true;
+        if (filter === 'all') return true;
+        if (filter === 'AC' || filter === 'Non-AC') return r.type === filter;
+        if (filter === 'Single' || filter === 'Double') return r.bedType === filter;
+        return true;
+    }).sort((a, b) => (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
+
+    select.innerHTML = '<option value="">Select Room</option>' +
+        rooms.map(r => {
+            const label = `${r.number} - ${r.type} ${r.bedType}`;
+            return `<option value="${escapeHtml(r.id)}">${escapeHtml(label)}</option>`;
+        }).join('');
+    if (previous && rooms.some(r => r.id === previous)) select.value = previous;
+}
+
+function updateBookingRoomHint() {
+    const hint = document.getElementById('bookingRoomHint');
+    const select = document.getElementById('bookingRoom');
+    if (!hint || !select) return;
+    const checkIn = (document.getElementById('bookingCheckIn') || {}).value || '';
+    const checkOut = (document.getElementById('bookingCheckOut') || {}).value || '';
+    const optionCount = Math.max(0, select.options.length - 1);
+    const picked = select.value ? getRoomById(select.value) : null;
+    if (!checkIn || !checkOut || checkOut <= checkIn) {
+        hint.textContent = 'Pick check-in and check-out dates to see only the rooms free for the stay.';
+        return;
+    }
+    if (optionCount === 0) {
+        hint.textContent = currentRoomFilter === 'all'
+            ? 'No rooms are free for ' + formatDisplayDate(checkIn) + ' \u2192 ' + formatDisplayDate(checkOut) + '. Try different dates.'
+            : 'No ' + currentRoomFilter + ' rooms are free for these dates. Try the All filter or different dates.';
+        return;
+    }
+    hint.textContent = optionCount + ' room' + (optionCount === 1 ? '' : 's') + ' free for ' +
+        formatDisplayDate(checkIn) + ' \u2192 ' + formatDisplayDate(checkOut) +
+        (picked ? ' \u00B7 Selected: Room ' + picked.number + ' (' + picked.type + ' ' + picked.bedType + ')' : '');
+}
+
+function onBookingDatesChange() {
+    const select = document.getElementById('bookingRoom');
+    const prev = select ? select.value : '';
+    populateRoomDropdown(currentEditingBookingRoomId);
+    if (select && prev) {
+        if (Array.from(select.options).some(o => o.value === prev)) {
+            select.value = prev;
+            updateBookingRoomHint();
+            calculateTotal();
+        } else {
+            select.value = '';
+            updateBookingPrice();
+        }
+    } else {
+        updateBookingRoomHint();
+        calculateTotal();
+    }
+}
+
+function updateBookingPrice() {
+    // Room rates change through the day, so rooms carry no price. Staff type the
+    // nightly rate manually on each booking. Refresh the guest-login code box
+    // for the chosen room (keeping an existing code while editing).
+    const roomId = document.getElementById('bookingRoom').value;
+    const room = roomId ? getRoomById(roomId) : null;
+    const box = document.getElementById('bookingRoomCodeBox');
+    const hidden = document.getElementById('bookingRoomPin');
+    const priceInput = document.getElementById('bookingPrice');
+    if (!room) {
+        if (box) box.style.display = 'none';
+        if (hidden) hidden.value = '';
+        updateBookingRoomHint();
+        calculateTotal();
+        return;
+    }
+    if (priceInput && !String(priceInput.value || '').trim()) {
+        const roomRate = Number(room.pricePerNight) || 0;
+        if (roomRate > 0) priceInput.value = roomRate;
+    }
+    const pin = (hidden && hidden.value) ? hidden.value : generateRoomPin();
+    renderBookingRoomCode(String(room.number || ''), pin);
+    updateBookingRoomHint();
+    calculateTotal();
+}
+
+function bookingDraftSnapshot() {
+    syncGuestCardsFromDom();
+    return {
+        source: getBookingSource(),
+        status: document.getElementById('bookingStatusSelect').value,
+        adults: document.getElementById('bookingAdults').value,
+        children: document.getElementById('bookingChildren').value,
+        roomId: document.getElementById('bookingRoom').value,
+        checkIn: document.getElementById('bookingCheckIn').value,
+        checkOut: document.getElementById('bookingCheckOut').value,
+        checkInTime: document.getElementById('bookingCheckInTime').value,
+        checkOutTime: document.getElementById('bookingCheckOutTime').value,
+        pricePerNight: document.getElementById('bookingPrice').value,
+        totalPrice: document.getElementById('bookingTotal').value,
+        autoTotal: document.getElementById('autoTotal').checked,
+        advancePaid: document.getElementById('bookingAdvance').value,
+        extraBed: document.getElementById('bookingExtraBed').value,
+        extraBedCount: document.getElementById('bookingExtraBedCount').value,
+        extraBedRate: document.getElementById('bookingExtraBedRate').value,
+        notes: document.getElementById('bookingNotes').value,
+        guests: bookingGuestDrafts.map(g => ({
+            guestId: g.guestId || '', name: g.name || '', age: g.age || '', phone: g.phone || '',
+            email: g.email || '', idType: g.idType || 'Aadhaar', serialNo: g.serialNo || '', notes: g.notes || ''
+        }))
+    };
+}
+
+async function openBookingModal(id) {
+    const modal = document.getElementById('bookingModal');
+    const title = document.getElementById('bookingModalTitle');
+    const form = document.getElementById('bookingForm');
+    if (!modal || !form) return;
+
+    form.reset();
+    showBookingNotice('');
+    currentEditingBookingRoomId = null;
+    document.getElementById('bookingId').value = '';
+    document.getElementById('bookingPrice').value = '';
+    document.getElementById('bookingTotal').value = '';
+    document.getElementById('bookingAdvance').value = '';
+    document.getElementById('bookingNotes').value = '';
+    document.getElementById('autoTotal').checked = true;
+    document.getElementById('bookingTotal').readOnly = true;
+    document.getElementById('bookingExtraBed').value = 'no';
+    document.getElementById('bookingExtraBedCount').value = '1';
+    document.getElementById('bookingExtraBedRate').value = '';
+    document.getElementById('bookingAdults').value = '1';
+    document.getElementById('bookingChildren').value = '0';
+    document.getElementById('bookingStatusSelect').value = 'Checked-In';
+    document.getElementById('bookingCheckIn').value = '';
+    document.getElementById('bookingCheckOut').value = '';
+    document.getElementById('bookingCheckInTime').value = '14:00';
+    document.getElementById('bookingCheckOutTime').value = '11:00';
+    const codeBox = document.getElementById('bookingRoomCodeBox');
+    if (codeBox) codeBox.style.display = 'none';
+    const pinHidden = document.getElementById('bookingRoomPin');
+    if (pinHidden) pinHidden.value = '';
+    currentRoomFilter = 'all';
+    document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
+    const allChip = document.querySelector('#roomFilterChips .chip');
+    if (allChip) allChip.classList.add('active');
+    document.querySelectorAll('#bookingSourceToggle input[name="bookingSource"]').forEach(r => { r.checked = (r.value === 'counter'); });
+
+    bookingGuestDrafts = [makeEmptyGuestDraft()];
+    renderGuestCards();
+    updateExtraBedUI();
+
+    if (id) {
+        const booking = getBookingById(id);
+        if (booking) {
+            title.textContent = 'Edit Booking';
+            document.getElementById('bookingId').value = booking.id;
+            currentEditingBookingRoomId = booking.roomId;
+            const guestIds = booking.guestIds || (booking.guestId ? [booking.guestId] : []);
+            const source = booking.source === 'online' ? 'online' : 'counter';
+            setBookingSource(source);
+            document.getElementById('bookingStatusSelect').value = booking.status || (source === 'counter' ? 'Checked-In' : 'Confirmed');
+            let adults = (booking.adults !== undefined && booking.adults !== null) ? Math.max(1, Number(booking.adults) || 1) : Math.max(1, guestIds.length);
+            const children = Math.max(0, Number(booking.children) || 0);
+            if (guestIds.length > adults + children) adults = Math.max(1, guestIds.length - children);
+            document.getElementById('bookingAdults').value = String(Math.max(1, Math.min(8, adults)));
+            document.getElementById('bookingChildren').value = String(Math.max(0, Math.min(6, children)));
+            const selAdults = parseInt(document.getElementById('bookingAdults').value, 10) || 1;
+            const selChildren = parseInt(document.getElementById('bookingChildren').value, 10) || 0;
+            const cardCount = selAdults + selChildren;
+            bookingGuestDrafts = [];
+            for (let i = 0; i < cardCount; i++) {
+                const g = guestIds[i] ? getGuestById(guestIds[i]) : null;
+                bookingGuestDrafts.push(g ? guestDraftFromGuest(g) : makeEmptyGuestDraft());
+            }
+            renderGuestCards();
+
+            document.getElementById('bookingCheckIn').value = booking.checkIn || '';
+            document.getElementById('bookingCheckOut').value = booking.checkOut || '';
+            document.getElementById('bookingCheckInTime').value = booking.checkInTime || '14:00';
+            document.getElementById('bookingCheckOutTime').value = booking.checkOutTime || '11:00';
+            document.getElementById('bookingPrice').value = booking.pricePerNight || '';
+            const extraBeds = Math.max(0, Number(booking.extraBeds) || 0);
+            document.getElementById('bookingExtraBed').value = extraBeds > 0 ? 'yes' : 'no';
+            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, Math.min(4, extraBeds || 1)));
+            document.getElementById('bookingExtraBedRate').value = (Number(booking.extraBedRate) > 0) ? booking.extraBedRate : '';
+            document.getElementById('bookingAdvance').value = booking.advancePaid || '';
+            document.getElementById('bookingNotes').value = booking.notes || '';
+            if (pinHidden) pinHidden.value = booking.roomPin || '';
+            updateExtraBedUI();
+            populateRoomDropdown(booking.roomId);
+            document.getElementById('bookingRoom').value = booking.roomId;
+            updateBookingPrice();
+            const expected = computeAutoTotal();
+            const savedTotal = Number(booking.totalPrice) || 0;
+            if (savedTotal > 0 && expected > 0 && savedTotal !== expected) {
+                document.getElementById('autoTotal').checked = false;
+                document.getElementById('bookingTotal').readOnly = false;
+                document.getElementById('bookingTotal').value = booking.totalPrice;
+            } else if (savedTotal > 0) {
+                document.getElementById('bookingTotal').value = booking.totalPrice;
+            }
+            updateBookingSourceUI();
+            updateBookingRoomHint();
+            updateBookingBreakdown();
+        }
+    } else {
+        title.textContent = 'New Booking';
+        setBookingSource('counter');
+        document.getElementById('bookingStatusSelect').value = 'Checked-In';
+        const draft = loadDraft('booking');
+        if (draft) {
+            setBookingSource(draft.source || 'counter');
+            document.getElementById('bookingStatusSelect').value = draft.status || (draft.source === 'online' ? 'Confirmed' : 'Checked-In');
+            document.getElementById('bookingAdults').value = String(Math.max(1, Math.min(8, parseInt(draft.adults, 10) || 1)));
+            document.getElementById('bookingChildren').value = String(Math.max(0, Math.min(6, parseInt(draft.children, 10) || 0)));
+            const total = (parseInt(document.getElementById('bookingAdults').value, 10) || 1) + (parseInt(document.getElementById('bookingChildren').value, 10) || 0);
+            if (Array.isArray(draft.guests) && draft.guests.length) {
+                bookingGuestDrafts = draft.guests.slice(0, total).map(gd => {
+                    const sg = gd && gd.guestId ? getGuestById(gd.guestId) : null;
+                    const base = sg ? guestDraftFromGuest(sg) : makeEmptyGuestDraft();
+                    return {
+                        ...base,
+                        guestId: (gd && gd.guestId) || '',
+                        name: (gd && gd.name) || '', age: (gd && gd.age) || '', phone: (gd && gd.phone) || '',
+                        email: (gd && gd.email) || '', idType: (gd && gd.idType) || 'Aadhaar',
+                        serialNo: (gd && gd.serialNo) || '', notes: (gd && gd.notes) || ''
+                    };
+                });
+            }
+            while (bookingGuestDrafts.length < total) bookingGuestDrafts.push(makeEmptyGuestDraft());
+            if (bookingGuestDrafts.length > total) bookingGuestDrafts.length = total;
+            renderGuestCards();
+            document.getElementById('bookingCheckIn').value = draft.checkIn || getToday();
+            document.getElementById('bookingCheckOut').value = draft.checkOut || addDaysToIso(getToday(), 1);
+            document.getElementById('bookingCheckInTime').value = draft.checkInTime || '14:00';
+            document.getElementById('bookingCheckOutTime').value = draft.checkOutTime || '11:00';
+            document.getElementById('bookingPrice').value = draft.pricePerNight || '';
+            document.getElementById('bookingExtraBed').value = draft.extraBed === 'yes' ? 'yes' : 'no';
+            document.getElementById('bookingExtraBedCount').value = String(Math.max(1, Math.min(4, parseInt(draft.extraBedCount, 10) || 1)));
+            document.getElementById('bookingExtraBedRate').value = draft.extraBedRate || '';
+            document.getElementById('bookingAdvance').value = draft.advancePaid || '';
+            document.getElementById('bookingNotes').value = draft.notes || '';
+            const draftAuto = draft.autoTotal !== false;
+            document.getElementById('autoTotal').checked = draftAuto;
+            document.getElementById('bookingTotal').readOnly = draftAuto;
+            updateExtraBedUI();
+            populateRoomDropdown(null);
+            if (draft.roomId && Array.from(document.getElementById('bookingRoom').options).some(o => o.value === draft.roomId)) {
+                document.getElementById('bookingRoom').value = draft.roomId;
+                updateBookingPrice();
+            } else {
+                updateBookingRoomHint();
+                calculateTotal();
+            }
+            if (!draftAuto && draft.totalPrice) {
+                document.getElementById('bookingTotal').value = draft.totalPrice;
+            }
+        } else {
+            document.getElementById('bookingCheckIn').value = getToday();
+            document.getElementById('bookingCheckOut').value = addDaysToIso(getToday(), 1);
+            populateRoomDropdown(null);
+            updateBookingRoomHint();
+            calculateTotal();
+        }
+        updateBookingSourceUI();
+    }
+
+    modal.classList.add('active');
+
+    if (!bookingDraftBound) {
+        bookingDraftBound = true;
+        const bookingDraftFields = ['bookingRoom', 'bookingCheckIn', 'bookingCheckOut', 'bookingCheckInTime', 'bookingCheckOutTime', 'bookingPrice', 'bookingTotal', 'bookingAdvance', 'bookingNotes', 'bookingExtraBed', 'bookingExtraBedCount', 'bookingExtraBedRate', 'bookingAdults', 'bookingChildren', 'bookingStatusSelect'];
+        const scheduleDraft = () => debounceDraft('booking', () => bookingDraftSnapshot());
+        bookingDraftFields.forEach(f => {
+            const el = document.getElementById(f);
+            if (el) {
+                el.addEventListener('input', scheduleDraft);
+                el.addEventListener('change', scheduleDraft);
+            }
+        });
+        const cardsEl = document.getElementById('bookingGuestCards');
+        if (cardsEl) {
+            cardsEl.addEventListener('input', scheduleDraft);
+            cardsEl.addEventListener('change', scheduleDraft);
+        }
+        const sourceEl = document.getElementById('bookingSourceToggle');
+        if (sourceEl) sourceEl.addEventListener('change', scheduleDraft);
+    }
+}
+
+function closeBookingModal() {
+    document.getElementById('bookingModal').classList.remove('active');
+    currentEditingBookingRoomId = null;
 }
 
 function renderRoomModalInfo(room) {
@@ -1851,6 +2476,14 @@ function openRoomModal(roomId) {
                             ${guests.map(g => `<span class="clickable-name" onclick="closeRoomModal();openGuestDetailModal('${escapeHtml(g.id)}')">${escapeHtml(g.name)}</span>`).join(', ')}
                         </div>
                     </div>
+                    <div class="room-booking-row">
+                        <span class="room-booking-label">Booking</span>
+                        <span>${guestSourceBadge(booking.source)} <span>${escapeHtml(bookingGuestMixLine(booking))}</span></span>
+                    </div>
+                    ${booking.notes ? `<div class="room-booking-row">
+                        <span class="room-booking-label">Notes</span>
+                        <span>${escapeHtml(booking.notes)}</span>
+                    </div>` : ''}
                     <div class="room-booking-row">
                         <span class="room-booking-label">Check-in</span>
                         <span>${formatDisplayDate(booking.checkIn)}${booking.checkInTime ? ', ' + formatTime12(booking.checkInTime) : ''}</span>
@@ -2397,12 +3030,13 @@ function downloadCsv(filename, headers, rows) {
 }
 
 function exportGuestsCsv() {
-    const headers = ['Name', 'Phone', 'Email', 'Serial No', 'Notes', 'Created At'];
+    const headers = ['Name', 'Phone', 'Email', 'Serial No', 'Source', 'Notes', 'Created At'];
     const rows = (cachedGuests || []).map(g => [
         g.name || '',
         g.phone || '',
         g.email || '',
         g.serialNo || '',
+        guestSourceLabel(g.source),
         g.notes || '',
         g.createdAt || ''
     ]);
@@ -2411,7 +3045,7 @@ function exportGuestsCsv() {
 }
 
 function exportBookingsCsv() {
-    const headers = ['Reference', 'Guests', 'Room', 'Check-in', 'Check-in Time', 'Check-out', 'Check-out Time', 'Price/Night', 'Total Price', 'Advance Paid', 'Balance', 'Status'];
+    const headers = ['Reference', 'Guests', 'Source', 'Adults', 'Children', 'Extra Beds', 'Room', 'Check-in', 'Check-in Time', 'Check-out', 'Check-out Time', 'Price/Night', 'Total Price', 'Advance Paid', 'Balance', 'Status', 'Notes'];
     const rows = (cachedBookings || []).map(b => {
         const gids = b.guestIds || (b.guestId ? [b.guestId] : []);
         const names = gids.map(gid => {
@@ -2425,6 +3059,10 @@ function exportBookingsCsv() {
         return [
             b.reference || '',
             names,
+            guestSourceLabel(b.source),
+            b.adults !== undefined && b.adults !== null ? b.adults : gids.length,
+            Number(b.children) || 0,
+            Number(b.extraBeds) || 0,
             room ? room.number : '',
             b.checkIn || '',
             b.checkInTime || '',
@@ -2434,7 +3072,8 @@ function exportBookingsCsv() {
             total,
             advance,
             balance,
-            b.status || 'Confirmed'
+            b.status || 'Confirmed',
+            b.notes || ''
         ];
     });
     downloadCsv('hotel-classic-bookings-' + getToday() + '.csv', headers, rows);
@@ -4328,28 +4967,32 @@ function toIsoDate(d) {
 
 async function openBookingForRoomAndDate(roomId, dateStr) {
     await openBookingModal();
+    const checkInInput = document.getElementById('bookingCheckIn');
+    const checkOutInput = document.getElementById('bookingCheckOut');
+    const nextDay = addDaysToIso(dateStr, 1);
+    if (checkInInput) checkInInput.value = dateStr;
+    if (checkOutInput) checkOutInput.value = nextDay;
+    // Reset room type filters so the clicked room is visible, then list rooms free for these dates.
+    currentRoomFilter = 'all';
+    document.querySelectorAll('#roomFilterChips .chip').forEach(c => c.classList.remove('active'));
+    const allChip = document.querySelector('#roomFilterChips .chip');
+    if (allChip) allChip.classList.add('active');
+    populateRoomDropdown(roomId);
     const roomSel = document.getElementById('bookingRoom');
     if (roomSel) {
-        // Rooms that are occupied today are not in the default "available" list,
-        // so add the clicked room if it is missing before selecting it.
         const room = getRoomById(roomId);
-        if (room && !Array.from(roomSel.options).some(o => o.value === roomId)) {
+        const hasConflict = roomHasBookingConflict(roomId, dateStr, nextDay, null);
+        if (room && !hasConflict && !Array.from(roomSel.options).some(o => o.value === roomId)) {
+            // Rooms occupied today are not in the default list; add the clicked room for these future dates.
             const opt = document.createElement('option');
             opt.value = room.id;
             opt.textContent = room.number + ' - ' + room.type + ' ' + room.bedType;
             roomSel.appendChild(opt);
         }
-        roomSel.value = roomId;
+        if (room && !hasConflict) roomSel.value = roomId;
         updateBookingPrice();
     }
-    const checkInInput = document.getElementById('bookingCheckIn');
-    const checkOutInput = document.getElementById('bookingCheckOut');
-    if (checkInInput) checkInInput.value = dateStr;
-    if (checkOutInput) {
-        const next = new Date(dateStr + 'T00:00:00');
-        next.setDate(next.getDate() + 1);
-        checkOutInput.value = toIsoDate(next);
-    }
+    updateBookingRoomHint();
     calculateTotal();
 }
 

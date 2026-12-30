@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261230j">
+    <link rel="stylesheet" href="css/styles.css?v=20261230k">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -128,10 +128,6 @@
                 <button class="nav-item active" data-page="dashboard">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
                     <span>Dashboard</span>
-                </button>
-                <button class="nav-item" data-page="guests">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                    <span>Guests</span>
                 </button>
                 <button class="nav-item" data-page="bookings">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
@@ -358,102 +354,102 @@
                 </section>
             </div>
 
-            <!-- Guests Page -->
-            <div class="page" id="page-guests">
-                <div class="page-header">
-                    <div>
-                        <h1>Guests</h1>
-                        <p>Directory of registered guests and encrypted identification records.</p>
-                    </div>
-                    <button class="btn btn-primary" onclick="openGuestModal()">
-                        <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                        <span>Add Guest</span>
-                    </button>
-                </div>
-
-                <section class="card card--flush">
-                    <div class="table-toolbar table-toolbar--split">
-                        <div class="search-field">
-                            <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="guestSearch" placeholder="Search by name, phone, or ID serial number..." oninput="filterGuests()">
-                        </div>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="exportGuestsCsv()">
-                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            <span>Export CSV</span>
-                        </button>
-                    </div>
-                    <div class="table-wrapper">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Name</th>
-                                    <th>Phone</th>
-                                    <th>Serial No</th>
-                                    <th class="col-actions">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="guestsBody"></tbody>
-                        </table>
-                    </div>
-                </section>
-            </div>
-
-            <!-- Bookings Page -->
+            <!-- Bookings & Guests (merged compartment) -->
             <div class="page" id="page-bookings">
                 <div class="page-header">
                     <div>
                         <h1>Bookings</h1>
-                        <p>Create, filter, and manage reservations across all rooms.</p>
+                        <p>Guests and room bookings in one place — add walk-ins, online bookings and guest records.</p>
                     </div>
                     <div class="page-header-actions">
                         <button class="btn btn-secondary" onclick="openDailyRegister()">
                             <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
                             <span>Daily Register</span>
                         </button>
-                        <button class="btn btn-primary" onclick="openBookingModal()">
+                        <button class="btn btn-primary" id="addBookingBtn" onclick="openBookingModal()">
                             <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                            <span>Add Booking</span>
+                            <span>New Booking / Check-in</span>
                         </button>
                     </div>
                 </div>
 
-                <div class="segmented-tabs" id="bookingTabs">
-                    <button class="booking-tab active" data-filter="all" onclick="setBookingFilter('all', this)">All</button>
-                    <button class="booking-tab" data-filter="upcoming" onclick="setBookingFilter('upcoming', this)">Upcoming</button>
-                    <button class="booking-tab" data-filter="checked-in" onclick="setBookingFilter('checked-in', this)">Checked-In</button>
-                    <button class="booking-tab" data-filter="checked-out" onclick="setBookingFilter('checked-out', this)">Checked-Out</button>
+                <div class="segmented-tabs" id="bookingsViewTabs" role="tablist" aria-label="Bookings and guest directory">
+                    <button class="booking-tab active" data-view="bookings" onclick="switchBookingsView('bookings', this)">Bookings <span class="tab-count" id="bookingsViewCount">0</span></button>
+                    <button class="booking-tab" data-view="guests" onclick="switchBookingsView('guests', this)">Guest Directory <span class="tab-count" id="guestsViewCount">0</span></button>
                 </div>
 
-                <section class="card card--flush">
-                    <div class="table-toolbar table-toolbar--split">
-                        <div class="search-field">
-                            <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="bookingSearch" placeholder="Search by guest name or room number..." oninput="filterBookings()">
+                <div id="bookingsListPanel">
+                    <div class="segmented-tabs" id="bookingTabs">
+                        <button class="booking-tab active" data-filter="all" onclick="setBookingFilter('all', this)">All</button>
+                        <button class="booking-tab" data-filter="upcoming" onclick="setBookingFilter('upcoming', this)">Upcoming</button>
+                        <button class="booking-tab" data-filter="checked-in" onclick="setBookingFilter('checked-in', this)">Checked-In</button>
+                        <button class="booking-tab" data-filter="checked-out" onclick="setBookingFilter('checked-out', this)">Checked-Out</button>
+                    </div>
+
+                    <section class="card card--flush">
+                        <div class="table-toolbar table-toolbar--split">
+                            <div class="search-field">
+                                <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <input type="text" id="bookingSearch" placeholder="Search by guest name, room number or reference..." oninput="filterBookings()">
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="exportBookingsCsv()">
+                                <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                <span>Export CSV</span>
+                            </button>
                         </div>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="exportBookingsCsv()">
-                            <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            <span>Export CSV</span>
-                        </button>
-                    </div>
-                    <div class="table-wrapper">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Ref</th>
-                                    <th>Guest(s)</th>
-                                    <th>Room</th>
-                                    <th>Check-in</th>
-                                    <th>Check-out</th>
-                                    <th class="col-num">Total</th>
-                                    <th class="col-num">Balance</th>
-                                    <th>Status</th>
-                                    <th class="col-actions">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="bookingsBody"></tbody>
-                        </table>
-                    </div>
-                </section>
+                        <div class="table-wrapper">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Ref</th>
+                                        <th>Guest(s)</th>
+                                        <th>Source</th>
+                                        <th>Room</th>
+                                        <th>Check-in</th>
+                                        <th>Check-out</th>
+                                        <th class="col-num">Total</th>
+                                        <th class="col-num">Balance</th>
+                                        <th>Status</th>
+                                        <th class="col-actions">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="bookingsBody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <div id="bookingsGuestsPanel" style="display:none;">
+                    <section class="card card--flush">
+                        <div class="table-toolbar table-toolbar--split">
+                            <div class="search-field">
+                                <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <input type="text" id="guestSearch" placeholder="Search by name, phone, or ID serial number..." oninput="filterGuests()">
+                            </div>
+                            <div class="toolbar-select-group">
+                                <button type="button" class="btn btn-primary btn-sm" onclick="openGuestModal()">+ Add Guest</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="exportGuestsCsv()">
+                                    <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                    <span>Export CSV</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Phone</th>
+                                        <th>Serial No</th>
+                                        <th>Source</th>
+                                        <th class="col-actions">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="guestsBody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
             </div>
 
             <!-- Calendar / Tape Chart Page -->
@@ -795,6 +791,25 @@
                     <label for="guestSerialNo">Serial No (ID Number)</label>
                     <input type="text" id="guestSerialNo" required placeholder="Government ID or register number">
                 </div>
+                <div class="form-group">
+                    <label>Where is this guest coming from?</label>
+                    <div class="source-toggle" id="guestSourceToggle" role="radiogroup" aria-label="Guest source">
+                        <label class="source-option">
+                            <input type="radio" name="guestSource" value="counter" checked>
+                            <span class="source-option-body">
+                                <strong>Walk-in at counter</strong>
+                                <small>Checked in at the counter (offline booking)</small>
+                            </span>
+                        </label>
+                        <label class="source-option">
+                            <input type="radio" name="guestSource" value="online">
+                            <span class="source-option-body">
+                                <strong>Online booking</strong>
+                                <small>Guest booked online before arriving</small>
+                            </span>
+                        </label>
+                    </div>
+                </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label>Aadhaar Photo — Front</label>
@@ -871,30 +886,107 @@
         <div class="id-view-sheet" id="idViewSheet"></div>
     </div>
 
-    <!-- Booking Modal -->
+    <!-- Booking Modal (unified booking + guest entry) -->
     <div class="modal-overlay" id="bookingModal">
-        <div class="modal">
+        <div class="modal modal-xl">
             <div class="modal-header">
-                <h2 id="bookingModalTitle">Add Booking</h2>
+                <h2 id="bookingModalTitle">New Booking</h2>
                 <button class="modal-close" onclick="closeBookingModal()" aria-label="Close">&times;</button>
             </div>
             <form id="bookingForm" onsubmit="saveBooking(event)">
                 <input type="hidden" id="bookingId">
                 <div id="bookingConflictNotice" class="inline-error" role="alert" style="display:none;"></div>
-                <div class="form-group">
-                    <label>Guest(s)</label>
-                    <div class="booking-guest-filter">
-                        <input type="text" id="bookingGuestSearch" placeholder="Search guests..." oninput="populateGuestCheckboxes()">
-                        <select id="bookingGuestFilter" onchange="populateGuestCheckboxes()">
-                            <option value="never-booked">Never Booked</option>
-                            <option value="all">All Guests</option>
+
+                <section class="form-section">
+                    <div class="form-section-head">
+                        <span class="step-num">1</span>
+                        <h3>Booking source &amp; guests</h3>
+                    </div>
+                    <div class="form-group">
+                        <label>How is this booking coming in?</label>
+                        <div class="source-toggle" id="bookingSourceToggle" role="radiogroup" aria-label="Booking source">
+                            <label class="source-option">
+                                <input type="radio" name="bookingSource" value="counter" checked onchange="onBookingSourceChange()">
+                                <span class="source-option-body">
+                                    <strong>Walk-in at counter</strong>
+                                    <small>Checked in offline at the front desk</small>
+                                </span>
+                            </label>
+                            <label class="source-option">
+                                <input type="radio" name="bookingSource" value="online" onchange="onBookingSourceChange()">
+                                <span class="source-option-body">
+                                    <strong>Online booking</strong>
+                                    <small>Pre-booked online before arriving</small>
+                                </span>
+                            </label>
+                        </div>
+                        <p class="field-hint" id="bookingSourceHint"></p>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="bookingAdults">Adults</label>
+                            <select id="bookingAdults" onchange="onGuestCountChange()">
+                                <option value="1">1 Adult</option>
+                                <option value="2">2 Adults</option>
+                                <option value="3">3 Adults</option>
+                                <option value="4">4 Adults</option>
+                                <option value="5">5 Adults</option>
+                                <option value="6">6 Adults</option>
+                                <option value="7">7 Adults</option>
+                                <option value="8">8 Adults</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="bookingChildren">Children</label>
+                            <select id="bookingChildren" onchange="onGuestCountChange()">
+                                <option value="0">No children</option>
+                                <option value="1">1 Child</option>
+                                <option value="2">2 Children</option>
+                                <option value="3">3 Children</option>
+                                <option value="4">4 Children</option>
+                                <option value="5">5 Children</option>
+                                <option value="6">6 Children</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="bookingStatusSelect">Booking status</label>
+                        <select id="bookingStatusSelect">
+                            <option value="Confirmed">Confirmed</option>
+                            <option value="Checked-In">Checked-In</option>
+                            <option value="Checked-Out">Checked-Out</option>
                         </select>
                     </div>
-                    <div class="guest-checkbox-list" id="bookingGuestCheckboxes"></div>
-                </div>
-                <div class="form-row">
+                </section>
+
+                <section class="form-section">
+                    <div class="form-section-head">
+                        <span class="step-num">2</span>
+                        <h3>Guest details</h3>
+                        <span class="form-section-note">Fill each guest's individual info. Returning guest? Type their phone to pull up the saved profile.</span>
+                    </div>
+                    <div id="bookingGuestCards" class="guest-cards"></div>
+                </section>
+
+                <section class="form-section">
+                    <div class="form-section-head">
+                        <span class="step-num">3</span>
+                        <h3>Room &amp; stay</h3>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="bookingCheckIn">Check-in</label>
+                            <input type="date" id="bookingCheckIn" required onchange="onBookingDatesChange()">
+                            <input type="time" id="bookingCheckInTime" value="14:00" class="input-spaced">
+                        </div>
+                        <div class="form-group">
+                            <label for="bookingCheckOut">Check-out</label>
+                            <input type="date" id="bookingCheckOut" required onchange="onBookingDatesChange()">
+                            <input type="time" id="bookingCheckOutTime" value="11:00" class="input-spaced">
+                        </div>
+                    </div>
                     <div class="form-group">
-                        <label for="bookingRoom">Room</label>
+                        <label for="bookingRoom">Room <span class="label-note">(only rooms free for these dates)</span></label>
                         <div class="room-filter-chips" id="roomFilterChips">
                             <button type="button" class="chip active" onclick="filterRooms('all', this)">All</button>
                             <button type="button" class="chip" onclick="filterRooms('AC', this)">AC</button>
@@ -905,59 +997,72 @@
                         <select id="bookingRoom" required onchange="updateBookingPrice()">
                             <option value="">Select Room</option>
                         </select>
+                        <p class="field-hint" id="bookingRoomHint"></p>
                     </div>
-                    <div class="form-group">
-                        <label for="bookingPrice">Price / Night (&#8377;)</label>
-                        <input type="number" id="bookingPrice" min="0" placeholder="Enter tonight's rate" oninput="calculateTotal()">
-                    </div>
-                </div>
-                <div class="room-code-box" id="bookingRoomCodeBox" style="display:none;">
-                    <div class="room-code-head">
-                        <span class="room-code-title">Guest portal login</span>
-                        <span class="room-code-hint">Give this code to the guest at check-in. It only works during this stay.</span>
-                    </div>
-                    <div class="room-code-row">
-                        <span class="room-code-part">Login <strong class="mono" id="bookingRoomCodeUser">room101</strong></span>
-                        <span class="room-code-part">Code <strong class="mono room-code-pin" id="bookingRoomCodePin">Not set</strong></span>
-                        <span class="room-code-actions">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateRoomPin()">New code</button>
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="copyRoomLoginCode()">Copy</button>
-                            <button type="button" class="btn btn-whatsapp btn-sm" onclick="shareRoomLoginWhatsApp()">WhatsApp</button>
-                        </span>
-                    </div>
-                    <input type="hidden" id="bookingRoomPin">
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="bookingCheckIn">Check-in</label>
-                        <input type="date" id="bookingCheckIn" required onchange="calculateTotal()">
-                        <input type="time" id="bookingCheckInTime" value="14:00" class="input-spaced">
-                    </div>
-                    <div class="form-group">
-                        <label for="bookingCheckOut">Check-out</label>
-                        <input type="date" id="bookingCheckOut" required onchange="calculateTotal()">
-                        <input type="time" id="bookingCheckOutTime" value="11:00" class="input-spaced">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <div class="total-price-row">
-                            <label for="bookingTotal">Total Price (&#8377;)</label>
-                            <label class="auto-toggle">
-                                <input type="checkbox" id="autoTotal" checked onchange="toggleAutoTotal()">
-                                <span>Auto</span>
-                            </label>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="bookingPrice">Price / Night (&#8377;)</label>
+                            <input type="number" id="bookingPrice" min="0" placeholder="Enter tonight's rate" oninput="calculateTotal()">
                         </div>
-                        <input type="number" id="bookingTotal" min="0" placeholder="Auto-calculated" oninput="onTotalManualEdit()">
+                        <div class="form-group">
+                            <label for="bookingExtraBed">Extra bed?</label>
+                            <select id="bookingExtraBed" onchange="onExtraBedChange()">
+                                <option value="no">No extra bed</option>
+                                <option value="yes">Yes, extra bed needed</option>
+                            </select>
+                            <div class="extra-bed-fields" id="extraBedFields" style="display:none;">
+                                <select id="bookingExtraBedCount" aria-label="Number of extra beds" onchange="calculateTotal()">
+                                    <option value="1">1 extra bed</option>
+                                    <option value="2">2 extra beds</option>
+                                    <option value="3">3 extra beds</option>
+                                    <option value="4">4 extra beds</option>
+                                </select>
+                                <input type="number" id="bookingExtraBedRate" min="0" placeholder="&#8377; per bed / night" aria-label="Extra bed charge per night" oninput="calculateTotal()">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="room-code-box" id="bookingRoomCodeBox" style="display:none;">
+                        <div class="room-code-head">
+                            <span class="room-code-title">Guest portal login</span>
+                            <span class="room-code-hint">Give this code to the guest at check-in. It only works during this stay.</span>
+                        </div>
+                        <div class="room-code-row">
+                            <span class="room-code-part">Login <strong class="mono" id="bookingRoomCodeUser">room101</strong></span>
+                            <span class="room-code-part">Code <strong class="mono room-code-pin" id="bookingRoomCodePin">Not set</strong></span>
+                            <span class="room-code-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateRoomPin()">New code</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="copyRoomLoginCode()">Copy</button>
+                                <button type="button" class="btn btn-whatsapp btn-sm" onclick="shareRoomLoginWhatsApp()">WhatsApp</button>
+                            </span>
+                        </div>
+                        <input type="hidden" id="bookingRoomPin">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <div class="total-price-row">
+                                <label for="bookingTotal">Total Price (&#8377;)</label>
+                                <label class="auto-toggle">
+                                    <input type="checkbox" id="autoTotal" checked onchange="toggleAutoTotal()">
+                                    <span>Auto</span>
+                                </label>
+                            </div>
+                            <input type="number" id="bookingTotal" min="0" placeholder="Auto-calculated" oninput="onTotalManualEdit()">
+                            <p class="field-hint" id="bookingBreakdown"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="bookingAdvance">Advance Paid (&#8377;)</label>
+                            <input type="number" id="bookingAdvance" min="0" placeholder="0">
+                        </div>
                     </div>
                     <div class="form-group">
-                        <label for="bookingAdvance">Advance Paid (&#8377;)</label>
-                        <input type="number" id="bookingAdvance" min="0" placeholder="0">
+                        <label for="bookingNotes">Booking notes (optional)</label>
+                        <textarea id="bookingNotes" rows="2" placeholder="Arrival time, special requests, ID details..."></textarea>
                     </div>
-                </div>
+                </section>
+
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeBookingModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Booking</button>
+                    <button type="submit" class="btn btn-primary" id="bookingSubmitBtn">Check In &amp; Save Booking</button>
                 </div>
             </form>
         </div>
@@ -1285,9 +1390,9 @@
 
     <script src="js/utils.js?v=20261227d"></script>
     <script src="js/firebase-config.js?v=20261227d"></script>
-    <script src="js/credentials.js?v=20261230j"></script>
-    <script src="js/security.js?v=20261230j"></script>
-    <script src="js/data.js?v=20261230j"></script>
-    <script src="js/app.js?v=20261230j"></script>
+    <script src="js/credentials.js?v=20261230k"></script>
+    <script src="js/security.js?v=20261230k"></script>
+    <script src="js/data.js?v=20261230k"></script>
+    <script src="js/app.js?v=20261230k"></script>
 </body>
 </html>

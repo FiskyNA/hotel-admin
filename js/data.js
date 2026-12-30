@@ -287,13 +287,8 @@ function getBookingStatus(b) {
     return 'checked-in';
 }
 
-async function isRoomAvailable(roomId, checkIn, checkOut, excludeBookingId) {
-    let bookings = cachedBookings;
-    try {
-        const snap = await db.collection('bookings').where('roomId', '==', roomId).get();
-        bookings = snap.docs.map(d => d.data());
-    } catch (e) { /* fall back to cachedBookings */ }
-    const conflict = bookings.find(b =>
+function findBookingConflict(bookings, roomId, checkIn, checkOut, excludeBookingId) {
+    return (bookings || []).find(b =>
         b.roomId === roomId &&
         b.id !== excludeBookingId &&
         b.status !== 'Cancelled' &&
@@ -301,6 +296,21 @@ async function isRoomAvailable(roomId, checkIn, checkOut, excludeBookingId) {
         checkIn < b.checkOut &&
         checkOut > b.checkIn
     ) || null;
+}
+
+// Synchronous check against cachedBookings (used for instant room dropdown filtering).
+function roomHasBookingConflict(roomId, checkIn, checkOut, excludeBookingId) {
+    if (!checkIn || !checkOut || checkOut <= checkIn) return null;
+    return findBookingConflict(cachedBookings, roomId, checkIn, checkOut, excludeBookingId);
+}
+
+async function isRoomAvailable(roomId, checkIn, checkOut, excludeBookingId) {
+    let bookings = cachedBookings;
+    try {
+        const snap = await db.collection('bookings').where('roomId', '==', roomId).get();
+        bookings = snap.docs.map(d => d.data());
+    } catch (e) { /* fall back to cachedBookings */ }
+    const conflict = findBookingConflict(bookings, roomId, checkIn, checkOut, excludeBookingId);
     return { available: !conflict, conflict };
 }
 
