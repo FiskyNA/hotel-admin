@@ -291,7 +291,7 @@ function showToast(message, type = 'success', duration = 3000) {
     const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     toast.className = 'toast toast-' + type;
-    toast.textContent = message;
+    toast.textContent = (typeof I18n !== 'undefined' && I18n.tr) ? I18n.tr(message) : message;
     container.appendChild(toast);
     setTimeout(() => {
         if (toast.parentNode) toast.remove();
@@ -301,7 +301,7 @@ function showToast(message, type = 'success', duration = 3000) {
 function showConfirmDialog(message) {
     return new Promise(resolve => {
         const overlay = document.getElementById('confirmOverlay');
-        document.getElementById('confirmMessage').textContent = message;
+        document.getElementById('confirmMessage').textContent = (typeof I18n !== 'undefined' && I18n.tr) ? I18n.tr(message) : message;
         overlay.classList.add('active');
 
         const onOk = () => {
@@ -2757,7 +2757,8 @@ function updateTopbar(session) {
     const sideMetaEl = document.getElementById('sidebarUserMeta');
 
     if (dateEl) {
-        dateEl.textContent = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+        const loc = (typeof I18n !== 'undefined' && I18n.getLocale) ? I18n.getLocale() : 'en-IN';
+        dateEl.textContent = new Date().toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
     }
     if (session) {
         right.style.display = 'flex';
@@ -5093,3 +5094,43 @@ function renderCalendar() {
         <tbody>${rows}</tbody>
     </table>`;
 }
+
+// Re-render locale-sensitive views immediately when the user switches EN / HI.
+window.onLanguageChange = function () {
+    const dateEl = document.getElementById('topbarDate');
+    if (dateEl) {
+        const loc = (typeof I18n !== 'undefined' && I18n.getLocale) ? I18n.getLocale() : 'en-IN';
+        dateEl.textContent = new Date().toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    const activeNav = document.querySelector('.nav-item.active');
+    const activePage = activeNav ? activeNav.dataset.page : '';
+    const currentEl = document.getElementById('topbarCurrent');
+    if (currentEl && activePage && PAGE_LABELS[activePage]) {
+        currentEl.textContent = (typeof I18n !== 'undefined' && I18n.tr) ? I18n.tr(PAGE_LABELS[activePage]) : PAGE_LABELS[activePage];
+    }
+
+    if (!authSession) return;
+
+    if (authSession.role === 'guest') {
+        if (typeof renderGuestHome === 'function') renderGuestHome();
+        if (typeof renderGuestRequests === 'function') renderGuestRequests();
+        return;
+    }
+
+    if (activePage === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
+    if (activePage === 'bookings') {
+        if (typeof renderBookings === 'function') renderBookings();
+        if (typeof renderGuests === 'function') renderGuests();
+    }
+    if (activePage === 'calendar' && typeof renderCalendar === 'function') renderCalendar();
+    if (activePage === 'requests' && typeof renderAdminRequests === 'function') renderAdminRequests();
+    if (activePage === 'devices' && typeof renderDevices === 'function') renderDevices();
+    if (activePage === 'activity' && typeof renderActivityLog === 'function') renderActivityLog();
+    if (activePage === 'settings' && typeof renderSettings === 'function') renderSettings();
+
+    const regOverlay = document.getElementById('dailyRegisterOverlay');
+    if (regOverlay && regOverlay.classList.contains('active') && typeof renderDailyRegister === 'function') {
+        renderDailyRegister();
+    }
+};

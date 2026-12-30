@@ -9,8 +9,8 @@
     <link rel="manifest" href="manifest.json?v=20261227c">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261230l">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=20261230m">
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -55,6 +55,12 @@
 
             <section class="login-main">
                 <div class="login-card">
+                    <div class="login-lang-row">
+                        <div class="lang-switch" role="group" aria-label="Language" data-no-i18n>
+                            <button type="button" class="lang-switch-btn active" data-lang="en" onclick="I18n.setLang('en')" aria-pressed="true">EN</button>
+                            <button type="button" class="lang-switch-btn" data-lang="hi" onclick="I18n.setLang('hi')" aria-pressed="false">हिन्दी</button>
+                        </div>
+                    </div>
                     <div class="login-mobile-brand">
                         <div class="brand-mark">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -194,6 +200,11 @@
                     </div>
                 </div>
                 <div class="topbar-right" id="topbarRight" style="display:none;">
+                    <div class="lang-switch lang-switch--compact" role="group" aria-label="Language" data-no-i18n>
+                        <button type="button" class="lang-switch-btn active" data-lang="en" onclick="I18n.setLang('en')" aria-pressed="true">EN</button>
+                        <button type="button" class="lang-switch-btn" data-lang="hi" onclick="I18n.setLang('hi')" aria-pressed="false">हिन्दी</button>
+                    </div>
+                    <span class="topbar-divider" aria-hidden="true"></span>
                     <span class="topbar-date" id="topbarDate"></span>
                     <span class="topbar-divider" aria-hidden="true"></span>
                     <span class="topbar-user" id="topbarUser"></span>
@@ -586,6 +597,15 @@
                     </section>
 
                     <div class="settings-side-stack">
+                        <section class="card">
+                            <h2 class="card-title">Language</h2>
+                            <p class="card-hint">Switch everything on screen between English and Hindi.</p>
+                            <div class="lang-switch lang-switch--settings" role="group" aria-label="Language" data-no-i18n>
+                                <button type="button" class="lang-switch-btn active" data-lang="en" onclick="I18n.setLang('en')" aria-pressed="true">English</button>
+                                <button type="button" class="lang-switch-btn" data-lang="hi" onclick="I18n.setLang('hi')" aria-pressed="false">हिन्दी (Hindi)</button>
+                            </div>
+                        </section>
+
                         <section class="card">
                             <h2 class="card-title">Authentication Mode</h2>
                             <p class="card-hint">Current sign-in backend configured in <code class="inline-code">js/firebase-config.js</code>.</p>
@@ -1362,7 +1382,8 @@
         </div>
     </div>
 
-    <script src="js/utils.js?v=20261227d"></script>
+    <script src="js/utils.js?v=20261230m"></script>
+    <script src="js/i18n.js?v=20261230m"></script>
     <script src="js/firebase-config.js?v=20261227d"></script>
     <script src="js/credentials.js?v=20261230k"></script>
     <script src="js/security.js?v=20261230k"></script>

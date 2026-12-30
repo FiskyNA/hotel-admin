@@ -30,13 +30,15 @@ function formatDate(dateStr) {
 function formatDisplayDate(dateStr) {
     const d = parseLocalDate(dateStr);
     if (!d) return '-';
-    return d.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+    const loc = (typeof I18n !== 'undefined' && I18n.getLocale) ? I18n.getLocale() : 'en-IN';
+    return d.toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatShortDate(dateStr) {
     const d = parseLocalDate(dateStr);
     if (!d) return '-';
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const loc = (typeof I18n !== 'undefined' && I18n.getLocale) ? I18n.getLocale() : 'en-IN';
+    return d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
 }
 
 function getToday() {
@@ -62,7 +64,7 @@ function calculateNights(checkIn, checkOut) {
 }
 
 function formatCurrency(amount) {
-    if (!amount || amount === 0) return 'Open';
+    if (!amount || amount === 0) return (typeof I18n !== 'undefined' && I18n.tr) ? I18n.tr('Open') : 'Open';
     return '\u20B9' + Number(amount).toLocaleString('en-IN');
 }
 
