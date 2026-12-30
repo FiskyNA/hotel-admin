@@ -514,7 +514,12 @@ const I18n = (function () {
     'Check-out today': 'आज का चेक-आउट',
     'Send WhatsApp thank-you & Google review link': 'WhatsApp धन्यवाद और Google समीक्षा लिंक भेजें',
     'Room checked out': 'कमरा चेक-आउट हो गया',
-    'Send WhatsApp': 'WhatsApp भेजें'
+    'Send WhatsApp': 'WhatsApp भेजें',
+    'Extend': 'बढ़ाएं',
+    'Extend stay': 'प्रवास बढ़ाएं',
+    'Check Out': 'चेक-आउट',
+    'Overdue': 'समय पार',
+    'Overdue check-out:': 'समय पार चेक-आउट:'
   };
 
   // Regex patterns for dynamic phrases

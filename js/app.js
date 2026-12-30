@@ -37,6 +37,7 @@ let pendingConfirmRequestId = null; // request being confirmed in the ETA modal
 let notificationAudioCtx = null;
 let checkoutRatingValue = 0;
 let currentStayActionMode = 'extend'; // 'extend' | 'swap'
+let currentStayActionBookingId = null;
 let currentStayRequestType = 'late_checkout'; // 'late_checkout' | 'extend_stay' | 'switch_room' | 'update_details'
 
 // Complaint categories shown in the guest "File a Complaint" modal
@@ -1126,7 +1127,9 @@ function renderBookings() {
                 <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid, status) : '-'}</td>
                 <td>${statusSelect}</td>
                 <td class="col-actions">
-                    ${isCheckedOut ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutThankYouWhatsApp('${b.id}', '${room ? escapeHtml(room.number) : ''}')" title="Send WhatsApp thank-you & Google review link">WhatsApp</button>` : ''}
+                    ${isCheckedOut
+                        ? `<button type="button" class="btn btn-whatsapp btn-xs" onclick="sendCheckoutThankYouWhatsApp('${b.id}', '${room ? escapeHtml(room.number) : ''}')" title="Send WhatsApp thank-you & Google review link">WhatsApp</button>`
+                        : `<button type="button" class="btn btn-secondary btn-xs" onclick="openExtendStayForBooking('${b.id}')" title="Extend stay">Extend</button>`}
                     <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
                     <button type="button" class="btn-icon btn-icon--danger" onclick="deleteBooking('${b.id}')" title="Delete booking" aria-label="Delete booking">${UI_ICONS.trash}</button>
                 </td>
@@ -4532,14 +4535,26 @@ function showStayActionError(msg) {
     el.style.display = msg ? 'block' : 'none';
 }
 
-async function openStayActionModal(mode) {
-    if (!currentRoomId) return;
-    const room = getRoomById(currentRoomId);
-    const booking = getActiveBookingForRoom(currentRoomId);
+async function openExtendStayForBooking(bookingId) {
+    const booking = bookingId ? getBookingById(bookingId) : null;
+    if (!booking) {
+        showToast('Booking not found', 'error');
+        return;
+    }
+    currentStayActionBookingId = booking.id;
+    currentRoomId = booking.roomId;
+    await openStayActionModal('extend', booking);
+}
+
+async function openStayActionModal(mode, explicitBooking) {
+    const booking = explicitBooking || (currentStayActionBookingId ? getBookingById(currentStayActionBookingId) : null) || (currentRoomId ? getActiveBookingForRoom(currentRoomId) : null);
+    const room = booking ? getRoomById(booking.roomId) : (currentRoomId ? getRoomById(currentRoomId) : null);
     if (!room || !booking) {
         showToast('No active booking found for this room', 'error');
         return;
     }
+    currentStayActionBookingId = booking.id;
+    currentRoomId = room.id;
 
     currentStayActionMode = mode === 'swap' ? 'swap' : 'extend';
     showStayActionError('');
@@ -4583,10 +4598,11 @@ async function openStayActionModal(mode) {
 
 function closeStayActionModal() {
     document.getElementById('stayActionModal').classList.remove('active');
+    currentStayActionBookingId = null;
 }
 
 function updateExtendPreview() {
-    const booking = getActiveBookingForRoom(currentRoomId);
+    const booking = (currentStayActionBookingId ? getBookingById(currentStayActionBookingId) : null) || getActiveBookingForRoom(currentRoomId);
     const dateEl = document.getElementById('extendNewCheckOut');
     const totalEl = document.getElementById('extendNewTotal');
     const hint = document.getElementById('extendPreviewHint');
@@ -4605,9 +4621,9 @@ function updateExtendPreview() {
 
 async function submitStayAction(event) {
     event.preventDefault();
-    if (!currentRoomId || isSaving) return;
-    const room = getRoomById(currentRoomId);
-    const booking = getActiveBookingForRoom(currentRoomId);
+    if (isSaving) return;
+    const booking = (currentStayActionBookingId ? getBookingById(currentStayActionBookingId) : null) || (currentRoomId ? getActiveBookingForRoom(currentRoomId) : null);
+    const room = booking ? getRoomById(booking.roomId) : (currentRoomId ? getRoomById(currentRoomId) : null);
     if (!room || !booking) return;
 
     showStayActionError('');
@@ -4728,6 +4744,7 @@ function renderShiftNotes() {
                     </div>
                 </div>
                 <div class="shift-note-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openExtendStayForBooking('${escapeHtml(b.id)}')">Extend Stay</button>
                     <button type="button" class="btn btn-primary btn-sm" onclick="changeBookingStatus('${escapeHtml(b.id)}', 'Checked-Out')">Check Out</button>
                 </div>
             </div>
