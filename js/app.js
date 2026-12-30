@@ -209,7 +209,17 @@ function showConfirmDialog(message) {
     });
 }
 
-function renderBalance(total, advance) {
+function getBookingBalance(booking) {
+    if (!booking || booking.status === 'Checked-Out' || booking.status === 'Cancelled') return 0;
+    const total = Number(booking.totalPrice) || 0;
+    const advance = Number(booking.advancePaid) || 0;
+    return Math.max(0, total - advance);
+}
+
+function renderBalance(total, advance, status) {
+    if (status === 'Checked-Out' || status === 'Cancelled') {
+        return '<span class="balance-zero">Paid</span>';
+    }
     const paid = advance || 0;
     const balance = total - paid;
     if (balance <= 0) {
@@ -440,8 +450,7 @@ function renderReports() {
     );
     const bookingValue = monthBookings.reduce((s, b) => s + (Number(b.totalPrice) || 0), 0);
     const advancesCollected = monthBookings.reduce((s, b) => s + (Number(b.advancePaid) || 0), 0);
-    const outstanding = monthBookings.reduce((s, b) =>
-        s + Math.max(0, (Number(b.totalPrice) || 0) - (Number(b.advancePaid) || 0)), 0);
+    const outstanding = monthBookings.reduce((s, b) => s + getBookingBalance(b), 0);
 
     const reqs = cachedRequests || [];
     const pendingRequests = reqs.filter(r => r.status === 'pending').length;
@@ -760,7 +769,7 @@ function renderBookings() {
                 <td class="cell-date">${formatDisplayDate(b.checkIn)}${b.checkInTime ? ', ' + formatTime12(b.checkInTime) : ''}</td>
                 <td class="cell-date">${formatDisplayDate(b.checkOut)}${b.checkOutTime ? ', ' + formatTime12(b.checkOutTime) : ''}</td>
                 <td class="col-num cell-money">${b.totalPrice > 0 ? '\u20B9' + b.totalPrice.toLocaleString('en-IN') : '-'}</td>
-                <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid) : '-'}</td>
+                <td class="col-num">${b.totalPrice > 0 ? renderBalance(b.totalPrice, b.advancePaid, status) : '-'}</td>
                 <td>${statusSelect}</td>
                 <td class="col-actions">
                     <button type="button" class="btn-icon" onclick="openBookingModal('${b.id}')" title="Edit booking" aria-label="Edit booking">${UI_ICONS.edit}</button>
@@ -2075,6 +2084,7 @@ function exportBookingsCsv() {
         const room = cachedRooms.find(r => r.id === b.roomId);
         const total = Number(b.totalPrice) || 0;
         const advance = Number(b.advancePaid) || 0;
+        const balance = getBookingBalance(b);
         return [
             b.reference || '',
             names,
@@ -2086,7 +2096,7 @@ function exportBookingsCsv() {
             Number(b.pricePerNight) || 0,
             total,
             advance,
-            Math.max(0, total - advance),
+            balance,
             b.status || 'Confirmed'
         ];
     });
@@ -2328,7 +2338,7 @@ function renderGuestBill() {
     const price = Number(guestBooking.pricePerNight) || 0;
     const total = Number(guestBooking.totalPrice) || 0;
     const advance = Number(guestBooking.advancePaid) || 0;
-    const balance = Math.max(0, total - advance);
+    const balance = getBookingBalance(guestBooking);
 
     const row = (label, value, cls = '') => `
         <div class="guest-detail-row bill-row">
